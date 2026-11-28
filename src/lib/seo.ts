@@ -4,19 +4,34 @@ import { getSiteSettingsOrNull } from '@/server/db/dal';
 
 export const DEFAULT_OG_IMAGE_PATH = '/images/home-hero.webp';
 
+function cleanConfiguredOrigin(value: string | undefined, rejectLocalhost: boolean): string {
+  const trimmed = (value || '').trim();
+  if (!trimmed) return '';
+  if (rejectLocalhost && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(trimmed)) {
+    return '';
+  }
+  return trimmed;
+}
+
 /**
  * Resolves the canonical public site origin from a single env variable (NEXT_PUBLIC_SITE_URL),
  * with safe fallbacks for preview/local environments.
  */
 export function getSiteUrl(overrideUrl?: string): string {
+  const isVercelDeployment = Boolean(
+    process.env.VERCEL ||
+      process.env.VERCEL_ENV ||
+      process.env.VERCEL_URL ||
+      process.env.VERCEL_PROJECT_PRODUCTION_URL
+  );
   const configured =
     overrideUrl?.trim() ||
-    process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
+    cleanConfiguredOrigin(process.env.NEXT_PUBLIC_SITE_URL, isVercelDeployment) ||
     (process.env.VERCEL_PROJECT_PRODUCTION_URL
       ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.trim()}`
       : '') ||
     (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL.trim()}` : '') ||
-    process.env.NEXT_PUBLIC_APP_ORIGIN?.trim() ||
+    cleanConfiguredOrigin(process.env.NEXT_PUBLIC_APP_ORIGIN, isVercelDeployment) ||
     'https://www.riyadhalzahrani.com';
 
   return configured.replace(/\/+$/, '');

@@ -1,4 +1,5 @@
-import { App, cert, getApp, getApps, initializeApp } from 'firebase-admin/app';
+import crypto from 'crypto';
+import { App, cert, getApps, initializeApp } from 'firebase-admin/app';
 import { Firestore, getFirestore } from 'firebase-admin/firestore';
 
 if (typeof window !== 'undefined') {
@@ -54,6 +55,79 @@ export function resolveProjectId(): string {
   );
 }
 
+export function normalizePrivateKey(rawInput: string): string {
+  let s = rawInput.trim();
+  // Handle accidental copy-paste of JSON property line (`"private_key": "...",`) or env assignment
+  s = s
+    .replace(/^["']?(?:private_key|privateKey|FIREBASE_PRIVATE_KEY)["']?\s*[:=]\s*/i, '')
+    .trim();
+  s = s.replace(/,+$/, '').trim();
+
+  // Unwrap surrounding quotes or JSON-escaped string literals
+  for (let i = 0; i < 3; i++) {
+    if (s.startsWith('"') && s.endsWith('"') && s.length >= 2) {
+      try {
+        const parsed = JSON.parse(s);
+        if (typeof parsed === 'string') {
+          s = parsed.trim();
+          continue;
+        }
+      } catch {
+        s = s.slice(1, -1).trim();
+        continue;
+      }
+    }
+    if (s.startsWith("'") && s.endsWith("'") && s.length >= 2) {
+      s = s.slice(1, -1).trim();
+      continue;
+    }
+    break;
+  }
+
+  // Convert literal escaped newlines (including double-escaped \\n) and CRLF to LF
+  s = s
+    .replace(/\\\\r\\\\n/g, '\n')
+    .replace(/\\\\n/g, '\n')
+    .replace(/\\r\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .trim();
+
+  // Reconstruct canonical OpenSSL 64-char wrapped PEM even if dashboard stripped line breaks to spaces
+  const pemMatch = s.match(
+    /-----BEGIN ([A-Z0-9 ]*PRIVATE KEY)-----([\s\S]*?)-----END ([A-Z0-9 ]*PRIVATE KEY)-----/
+  );
+  if (pemMatch) {
+    const label = pemMatch[1].trim();
+    const endLabel = pemMatch[3].trim();
+    const bodyClean = pemMatch[2].replace(/\s+/g, '');
+    if (label === endLabel && bodyClean.length > 0) {
+      const chunked = bodyClean.match(/.{1,64}/g)?.join('\n') || bodyClean;
+      return `-----BEGIN ${label}-----\n${chunked}\n-----END ${label}-----\n`;
+    }
+  }
+
+  return s;
+}
+
+export function assertValidPrivateKey(privateKey: string): void {
+  const hasBegin = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(privateKey);
+  const hasEnd = /-----END [A-Z0-9 ]*PRIVATE KEY-----/.test(privateKey);
+  if (!hasBegin || !hasEnd) {
+    throw new Error(
+      `Invalid FIREBASE_PRIVATE_KEY format (len=${privateKey.length}, hasBegin=${hasBegin}, hasEnd=${hasEnd}). Paste the full "private_key" value from the Firebase service account JSON.`
+    );
+  }
+  try {
+    crypto.createPrivateKey(privateKey);
+  } catch (err: any) {
+    throw new Error(
+      `Invalid FIREBASE_PRIVATE_KEY ASN.1/PEM (len=${privateKey.length}, reason=${err?.code || err?.message || 'parse_error'}).`
+    );
+  }
+}
+
 function parseServiceAccountFromEnv(): ServiceAccountPayload | null {
   const projectIdFallback = resolveProjectId();
   const rawJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
@@ -65,9 +139,7 @@ function parseServiceAccountFromEnv(): ServiceAccountPayload | null {
       throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON contains invalid JSON.');
     }
     const clientEmail = String(parsed.client_email || parsed.clientEmail || '').trim();
-    const privateKey = String(parsed.private_key || parsed.privateKey || '')
-      .replace(/\\n/g, '\n')
-      .trim();
+    const privateKey = normalizePrivateKey(String(parsed.private_key || parsed.privateKey || ''));
     const projectId = String(parsed.project_id || parsed.projectId || projectIdFallback).trim();
     if (!clientEmail || !privateKey) {
       throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON is missing client_email or private_key.');
@@ -75,10 +147,10 @@ function parseServiceAccountFromEnv(): ServiceAccountPayload | null {
     return { projectId, clientEmail, privateKey };
   }
 
-  const clientEmail = process.env.FIREBASE_CLIENT_EMAIL?.trim();
+  const clientEmail = process.env.FIREBASE_CLIENT_EMAIL?.trim().replace(/^["']|["']$/g, '');
   const rawKey = process.env.FIREBASE_PRIVATE_KEY?.trim();
   if (clientEmail && rawKey) {
-    const privateKey = rawKey.replace(/^"|"$/g, '').replace(/\\n/g, '\n').trim();
+    const privateKey = normalizePrivateKey(rawKey);
     return {
       projectId: projectIdFallback,
       clientEmail,
@@ -147,6 +219,7 @@ export function getAdminApp(): App {
         'Firestore Admin credentials are missing. Configure FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY (or FIREBASE_SERVICE_ACCOUNT_JSON), or set FIRESTORE_EMULATOR_HOST.'
       );
     }
+    assertValidPrivateKey(sa.privateKey);
     app =
       existing ||
       initializeApp(
