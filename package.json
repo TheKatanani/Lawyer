@@ -10,7 +10,8 @@
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "seed": "tsx scripts/seed-firestore.ts"
+    "seed": "tsx scripts/seed-firestore.ts",
+    "repair:team-articles": "tsx scripts/repair-team-articles.ts"
   },
   "dependencies": {
     "clsx": "^2.1.1",
