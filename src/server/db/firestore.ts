@@ -108,22 +108,37 @@ export function normalizePrivateKey(rawInput: string): string {
     }
   }
 
+  // Recover headerless PKCS#8 base64 RSA body (e.g. if BEGIN/END headers were omitted during paste)
+  const stripped = s.replace(/\s+/g, '');
+  if (/^MII[A-Za-z0-9+/]{800,}={0,2}$/.test(stripped)) {
+    const chunked = stripped.match(/.{1,64}/g)?.join('\n') || stripped;
+    return `-----BEGIN PRIVATE KEY-----\n${chunked}\n-----END PRIVATE KEY-----\n`;
+  }
+  const embeddedBodyMatch = stripped.match(/MII[A-Za-z0-9+/]{1000,}={0,2}/);
+  if (embeddedBodyMatch && embeddedBodyMatch[0].length >= 1500) {
+    const body = embeddedBodyMatch[0];
+    const chunked = body.match(/.{1,64}/g)?.join('\n') || body;
+    return `-----BEGIN PRIVATE KEY-----\n${chunked}\n-----END PRIVATE KEY-----\n`;
+  }
+
   return s;
 }
 
 export function assertValidPrivateKey(privateKey: string): void {
   const hasBegin = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(privateKey);
   const hasEnd = /-----END [A-Z0-9 ]*PRIVATE KEY-----/.test(privateKey);
+  const compact = privateKey.replace(/\s+/g, '');
+  const nonB64 = compact.replace(/[A-Za-z0-9+/=-]/g, '').length;
   if (!hasBegin || !hasEnd) {
     throw new Error(
-      `Invalid FIREBASE_PRIVATE_KEY format (len=${privateKey.length}, hasBegin=${hasBegin}, hasEnd=${hasEnd}). Paste the full "private_key" value from the Firebase service account JSON.`
+      `Invalid FIREBASE_PRIVATE_KEY format (len=${privateKey.length}, compactLen=${compact.length}, nonB64=${nonB64}, hasBegin=${hasBegin}, hasEnd=${hasEnd}). Paste the full "private_key" value from the Firebase service account JSON.`
     );
   }
   try {
     crypto.createPrivateKey(privateKey);
   } catch (err: any) {
     throw new Error(
-      `Invalid FIREBASE_PRIVATE_KEY ASN.1/PEM (len=${privateKey.length}, reason=${err?.code || err?.message || 'parse_error'}).`
+      `Invalid FIREBASE_PRIVATE_KEY ASN.1/PEM (len=${privateKey.length}, compactLen=${compact.length}, reason=${err?.code || err?.message || 'parse_error'}).`
     );
   }
 }

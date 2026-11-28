@@ -42,9 +42,17 @@ describe('Environment normalization helpers', () => {
     const singleQuoted = `'${validPem.replace(/\n/g, '\\n')}'`;
     expect(() => crypto.createPrivateKey(normalizePrivateKey(singleQuoted))).not.toThrow();
 
-    // 6. Malformed/short key throws safe structural diagnostic without leaking secrets
+    // 6. Headerless PKCS#8 base64 body (BEGIN/END omitted) or stray escape boundary characters
+    const headerless = validPem
+      .replace('-----BEGIN PRIVATE KEY-----', '')
+      .replace('-----END PRIVATE KEY-----', '')
+      .trim();
+    expect(() => crypto.createPrivateKey(normalizePrivateKey(headerless))).not.toThrow();
+    expect(() => crypto.createPrivateKey(normalizePrivateKey(`n${headerless}\\`))).not.toThrow();
+
+    // 7. Malformed/short key throws safe structural diagnostic without leaking secrets
     expect(() => assertValidPrivateKey('e9a9f688b222443ef0cc3018adc7cdfe435a536d')).toThrow(
-      /len=40, hasBegin=false, hasEnd=false/
+      /len=40, .*hasBegin=false, hasEnd=false/
     );
   });
 
