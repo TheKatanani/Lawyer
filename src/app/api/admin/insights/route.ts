@@ -24,18 +24,18 @@ export async function GET(req: NextRequest) {
     const articles = await listArticleDocs();
     const enriched = await Promise.all(
       articles.map(async (a) => {
-        const arRev =
-          a.revisions?.[a.locales.ar.publishedRevisionId || a.locales.ar.draftRevisionId];
-        const enRev =
-          a.revisions?.[a.locales.en.publishedRevisionId || a.locales.en.draftRevisionId];
+        const arPtr = a.locales?.ar;
+        const enPtr = a.locales?.en;
+        const arRevId = arPtr?.publishedRevisionId || arPtr?.draftRevisionId || '';
+        const enRevId = enPtr?.publishedRevisionId || enPtr?.draftRevisionId || '';
+        const arRev = arRevId ? a.revisions?.[arRevId] : null;
+        const enRev = enRevId ? a.revisions?.[enRevId] : null;
         const author = a.authorTeamMemberId
           ? await getTeamMemberDoc(a.authorTeamMemberId)
           : null;
-        const authorArRev = author
-          ? author.revisions?.[
-              author.locales.ar.publishedRevisionId || author.locales.ar.draftRevisionId
-            ]
-          : null;
+        const authorArPtr = author?.locales?.ar;
+        const authorRevId = authorArPtr?.publishedRevisionId || authorArPtr?.draftRevisionId || '';
+        const authorArRev = author && authorRevId ? author.revisions?.[authorRevId] : null;
 
         return {
           ...a,
@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
             ar: arRev || null,
             en: enRev || null,
           },
-          isPublished: Boolean(a.locales.ar.publishedRevisionId && a.locales.en.publishedRevisionId),
+          isPublished: Boolean(arPtr?.publishedRevisionId && enPtr?.publishedRevisionId),
         };
       })
     );

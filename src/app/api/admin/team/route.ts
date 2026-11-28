@@ -21,15 +21,19 @@ export async function GET(req: NextRequest) {
 
     const members = await listTeamMemberDocs();
     const enriched = members.map((m) => {
-      const arRev = m.revisions?.[m.locales.ar.publishedRevisionId || m.locales.ar.draftRevisionId];
-      const enRev = m.revisions?.[m.locales.en.publishedRevisionId || m.locales.en.draftRevisionId];
+      const arPtr = m.locales?.ar;
+      const enPtr = m.locales?.en;
+      const arRevId = arPtr?.publishedRevisionId || arPtr?.draftRevisionId || '';
+      const enRevId = enPtr?.publishedRevisionId || enPtr?.draftRevisionId || '';
+      const arRev = arRevId ? m.revisions?.[arRevId] : null;
+      const enRev = enRevId ? m.revisions?.[enRevId] : null;
       return {
         ...m,
         revisions: {
           ar: arRev || null,
           en: enRev || null,
         },
-        isPublished: Boolean(m.locales.ar.publishedRevisionId && m.locales.en.publishedRevisionId),
+        isPublished: Boolean(arPtr?.publishedRevisionId && enPtr?.publishedRevisionId),
       };
     });
 

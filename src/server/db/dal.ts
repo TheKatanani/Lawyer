@@ -96,30 +96,177 @@ export async function deleteServiceDoc(id: string): Promise<void> {
   await getDb().collection(COLLECTIONS.services).doc(id).delete();
 }
 
+function coerceIsoTimestamp(value: unknown, fallback = '1970-01-01T00:00:00.000Z'): string {
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (trimmed && !Number.isNaN(new Date(trimmed).getTime())) {
+      return trimmed;
+    }
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const d = new Date(value);
+    if (!Number.isNaN(d.getTime())) return d.toISOString();
+  }
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return value.toISOString();
+  }
+  if (value && typeof value === 'object') {
+    const v = value as { toDate?: () => Date; seconds?: number; _seconds?: number };
+    if (typeof v.toDate === 'function') {
+      try {
+        const d = v.toDate();
+        if (d instanceof Date && !Number.isNaN(d.getTime())) return d.toISOString();
+      } catch {
+        // Ignore malformed Timestamp.toDate()
+      }
+    }
+    const sec = typeof v.seconds === 'number' ? v.seconds : typeof v._seconds === 'number' ? v._seconds : NaN;
+    if (Number.isFinite(sec)) {
+      const d = new Date(sec * 1000);
+      if (!Number.isNaN(d.getTime())) return d.toISOString();
+    }
+  }
+  return fallback;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, any> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function normalizeTeamMemberSnap(docId: string, raw: unknown): TeamMemberDocument | null {
+  if (!isPlainRecord(raw)) {
+    console.error('[FIRESTORE_DOC_MALFORMED]', {
+      collection: COLLECTIONS.teamMembers,
+      docId,
+      reason: 'Document payload is not an object',
+    });
+    return null;
+  }
+  const nowIso = new Date().toISOString();
+  const safeId = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : docId;
+  const locales = isPlainRecord(raw.locales) ? raw.locales : {};
+  const revisions = isPlainRecord(raw.revisions) ? raw.revisions : {};
+
+  if (!isPlainRecord(raw.locales) || !isPlainRecord(raw.revisions)) {
+    console.warn('[FIRESTORE_DOC_MALFORMED]', {
+      collection: COLLECTIONS.teamMembers,
+      docId: safeId,
+      reason: 'Missing or invalid locales/revisions object',
+    });
+  }
+
+  return {
+    ...(raw as TeamMemberDocument),
+    id: safeId,
+    sortOrder: typeof raw.sortOrder === 'number' && Number.isFinite(raw.sortOrder) ? raw.sortOrder : 999,
+    isPublished: Boolean(raw.isPublished),
+    version: typeof raw.version === 'number' && Number.isFinite(raw.version) ? raw.version : 1,
+    locales: locales as TeamMemberDocument['locales'],
+    revisions: revisions as TeamMemberDocument['revisions'],
+    createdAt: coerceIsoTimestamp(raw.createdAt, nowIso),
+    updatedAt: coerceIsoTimestamp(raw.updatedAt, nowIso),
+  };
+}
+
+function normalizeArticleSnap(docId: string, raw: unknown): ArticleDocument | null {
+  if (!isPlainRecord(raw)) {
+    console.error('[FIRESTORE_DOC_MALFORMED]', {
+      collection: COLLECTIONS.articles,
+      docId,
+      reason: 'Document payload is not an object',
+    });
+    return null;
+  }
+  const nowIso = new Date().toISOString();
+  const safeId = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : docId;
+  const locales = isPlainRecord(raw.locales) ? raw.locales : {};
+  const revisions = isPlainRecord(raw.revisions) ? raw.revisions : {};
+
+  if (!isPlainRecord(raw.locales) || !isPlainRecord(raw.revisions)) {
+    console.warn('[FIRESTORE_DOC_MALFORMED]', {
+      collection: COLLECTIONS.articles,
+      docId: safeId,
+      reason: 'Missing or invalid locales/revisions object',
+    });
+  }
+
+  const createdAt = coerceIsoTimestamp(raw.createdAt, nowIso);
+  const updatedAt = coerceIsoTimestamp(raw.updatedAt, createdAt);
+  const publishedAt = raw.publishedAt ? coerceIsoTimestamp(raw.publishedAt, updatedAt) : undefined;
+
+  return {
+    ...(raw as ArticleDocument),
+    id: safeId,
+    categoryIds: Array.isArray(raw.categoryIds)
+      ? raw.categoryIds.filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
+      : [],
+    relatedServiceIds: Array.isArray(raw.relatedServiceIds)
+      ? raw.relatedServiceIds.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+      : [],
+    isPublished: Boolean(raw.isPublished),
+    version: typeof raw.version === 'number' && Number.isFinite(raw.version) ? raw.version : 1,
+    locales: locales as ArticleDocument['locales'],
+    revisions: revisions as ArticleDocument['revisions'],
+    createdAt,
+    updatedAt,
+    publishedAt,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // 3. Team Members (teamMembers/{id}, embedded revisions map)
 // ---------------------------------------------------------------------------
 export async function listTeamMemberDocs(): Promise<TeamMemberDocument[]> {
-  const snap = await getDb().collection(COLLECTIONS.teamMembers).get();
-  return snap.docs
-    .map((d) => d.data() as TeamMemberDocument)
-    .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+  try {
+    const snap = await getDb().collection(COLLECTIONS.teamMembers).get();
+    return snap.docs
+      .map((d) => normalizeTeamMemberSnap(d.id, d.data()))
+      .filter((doc): doc is TeamMemberDocument => Boolean(doc))
+      .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+  } catch (err) {
+    console.error('[FIRESTORE_READ_ERROR]', {
+      collection: COLLECTIONS.teamMembers,
+      op: 'listTeamMemberDocs',
+      error: (err as Error)?.message || String(err),
+    });
+    return [];
+  }
 }
 
 export async function listPublishedTeamMemberDocs(): Promise<TeamMemberDocument[]> {
-  const snap = await getDb()
-    .collection(COLLECTIONS.teamMembers)
-    .where('isPublished', '==', true)
-    .get();
-  return snap.docs
-    .map((d) => d.data() as TeamMemberDocument)
-    .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+  try {
+    const snap = await getDb()
+      .collection(COLLECTIONS.teamMembers)
+      .where('isPublished', '==', true)
+      .get();
+    return snap.docs
+      .map((d) => normalizeTeamMemberSnap(d.id, d.data()))
+      .filter((doc): doc is TeamMemberDocument => Boolean(doc))
+      .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+  } catch (err) {
+    console.error('[FIRESTORE_READ_ERROR]', {
+      collection: COLLECTIONS.teamMembers,
+      op: 'listPublishedTeamMemberDocs',
+      error: (err as Error)?.message || String(err),
+    });
+    return [];
+  }
 }
 
 export async function getTeamMemberDoc(id: string): Promise<TeamMemberDocument | null> {
   if (!id) return null;
-  const snap = await getDb().collection(COLLECTIONS.teamMembers).doc(id).get();
-  return snap.exists ? (snap.data() as TeamMemberDocument) : null;
+  try {
+    const snap = await getDb().collection(COLLECTIONS.teamMembers).doc(id).get();
+    return snap.exists ? normalizeTeamMemberSnap(snap.id, snap.data()) : null;
+  } catch (err) {
+    console.error('[FIRESTORE_READ_ERROR]', {
+      collection: COLLECTIONS.teamMembers,
+      op: 'getTeamMemberDoc',
+      docId: id,
+      error: (err as Error)?.message || String(err),
+    });
+    return null;
+  }
 }
 
 export async function getTeamMemberBySlugOrId(slugOrId: string): Promise<TeamMemberDocument | null> {
@@ -128,9 +275,16 @@ export async function getTeamMemberBySlugOrId(slugOrId: string): Promise<TeamMem
   if (direct) return direct;
   const all = await listTeamMemberDocs();
   return (
-    all.find(
-      (m) => m.locales?.ar?.slug === slugOrId || m.locales?.en?.slug === slugOrId
-    ) || null
+    all.find((m) => {
+      if (m.id === slugOrId) return true;
+      if (m.locales?.ar?.slug === slugOrId || m.locales?.en?.slug === slugOrId) return true;
+      if (isPlainRecord(m.revisions)) {
+        return Object.values(m.revisions).some(
+          (rev) => isPlainRecord(rev) && typeof rev.slug === 'string' && rev.slug === slugOrId
+        );
+      }
+      return false;
+    }) || null
   );
 }
 
@@ -146,30 +300,60 @@ export async function deleteTeamMemberDoc(id: string): Promise<void> {
 // 4. Articles / Insights (articles/{id}, embedded revisions map)
 // ---------------------------------------------------------------------------
 export async function listArticleDocs(): Promise<ArticleDocument[]> {
-  const snap = await getDb().collection(COLLECTIONS.articles).get();
-  return snap.docs
-    .map((d) => d.data() as ArticleDocument)
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  try {
+    const snap = await getDb().collection(COLLECTIONS.articles).get();
+    return snap.docs
+      .map((d) => normalizeArticleSnap(d.id, d.data()))
+      .filter((doc): doc is ArticleDocument => Boolean(doc))
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  } catch (err) {
+    console.error('[FIRESTORE_READ_ERROR]', {
+      collection: COLLECTIONS.articles,
+      op: 'listArticleDocs',
+      error: (err as Error)?.message || String(err),
+    });
+    return [];
+  }
 }
 
 export async function listPublishedArticleDocs(): Promise<ArticleDocument[]> {
-  const snap = await getDb()
-    .collection(COLLECTIONS.articles)
-    .where('isPublished', '==', true)
-    .get();
-  return snap.docs
-    .map((d) => d.data() as ArticleDocument)
-    .sort(
-      (a, b) =>
-        new Date(b.publishedAt || b.createdAt).getTime() -
-        new Date(a.publishedAt || a.createdAt).getTime()
-    );
+  try {
+    const snap = await getDb()
+      .collection(COLLECTIONS.articles)
+      .where('isPublished', '==', true)
+      .get();
+    return snap.docs
+      .map((d) => normalizeArticleSnap(d.id, d.data()))
+      .filter((doc): doc is ArticleDocument => Boolean(doc))
+      .sort(
+        (a, b) =>
+          new Date(b.publishedAt || b.createdAt).getTime() -
+          new Date(a.publishedAt || a.createdAt).getTime()
+      );
+  } catch (err) {
+    console.error('[FIRESTORE_READ_ERROR]', {
+      collection: COLLECTIONS.articles,
+      op: 'listPublishedArticleDocs',
+      error: (err as Error)?.message || String(err),
+    });
+    return [];
+  }
 }
 
 export async function getArticleDoc(id: string): Promise<ArticleDocument | null> {
   if (!id) return null;
-  const snap = await getDb().collection(COLLECTIONS.articles).doc(id).get();
-  return snap.exists ? (snap.data() as ArticleDocument) : null;
+  try {
+    const snap = await getDb().collection(COLLECTIONS.articles).doc(id).get();
+    return snap.exists ? normalizeArticleSnap(snap.id, snap.data()) : null;
+  } catch (err) {
+    console.error('[FIRESTORE_READ_ERROR]', {
+      collection: COLLECTIONS.articles,
+      op: 'getArticleDoc',
+      docId: id,
+      error: (err as Error)?.message || String(err),
+    });
+    return null;
+  }
 }
 
 export async function getArticleBySlugOrId(slugOrId: string): Promise<ArticleDocument | null> {
@@ -178,9 +362,16 @@ export async function getArticleBySlugOrId(slugOrId: string): Promise<ArticleDoc
   if (direct) return direct;
   const all = await listArticleDocs();
   return (
-    all.find(
-      (a) => a.locales?.ar?.slug === slugOrId || a.locales?.en?.slug === slugOrId
-    ) || null
+    all.find((a) => {
+      if (a.id === slugOrId) return true;
+      if (a.locales?.ar?.slug === slugOrId || a.locales?.en?.slug === slugOrId) return true;
+      if (isPlainRecord(a.revisions)) {
+        return Object.values(a.revisions).some(
+          (rev) => isPlainRecord(rev) && typeof rev.slug === 'string' && rev.slug === slugOrId
+        );
+      }
+      return false;
+    }) || null
   );
 }
 

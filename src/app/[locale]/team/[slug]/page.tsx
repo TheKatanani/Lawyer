@@ -82,7 +82,7 @@ export default async function TeamMemberDetailPage({
                   </p>
                 </div>
 
-                {member.metadata?.spokenLanguages && (
+                {Array.isArray(member.metadata?.spokenLanguages) && member.metadata.spokenLanguages.length > 0 && (
                   <div className="pt-4 border-t border-border space-y-2">
                     <span className="text-xs text-muted font-medium flex items-center gap-1.5">
                       <Languages className="w-4 h-4 text-gold-ink" />
@@ -114,7 +114,7 @@ export default async function TeamMemberDetailPage({
           {/* Bio & Verified Credentials */}
           <div className="lg:col-span-8 space-y-8">
             {/* Verified Credentials Box */}
-            {member.metadata?.verifiedCredentials && (
+            {Array.isArray(member.metadata?.verifiedCredentials) && member.metadata.verifiedCredentials.length > 0 && (
               <ScrollReveal direction="up" delay={150}>
                 <div className="p-8 bg-surface rounded-sm border border-border/80 shadow-xs hover:border-gold/60 transition-all duration-300 space-y-4">
                   <h2 className="font-heading-ar font-bold text-ink text-xl flex items-center gap-2">
@@ -134,7 +134,7 @@ export default async function TeamMemberDetailPage({
             )}
 
             {/* Practice Areas */}
-            {member.metadata?.practiceAreas && (
+            {Array.isArray(member.metadata?.practiceAreas) && member.metadata.practiceAreas.length > 0 && (
               <ScrollReveal direction="up" delay={200}>
                 <div className="p-8 bg-surface rounded-sm border border-border/80 shadow-xs hover:border-gold/60 transition-all duration-300 space-y-4">
                   <h2 className="font-heading-ar font-bold text-ink text-xl">
@@ -158,8 +158,8 @@ export default async function TeamMemberDetailPage({
                   {isAr ? 'نبذة مهنية موجزة' : 'Professional Biography'}
                 </h2>
                 <div className="space-y-4 text-muted text-base leading-relaxed">
-                  {member.blocks?.map((b) => (
-                    <p key={b.id}>{b.data?.text}</p>
+                  {Array.isArray(member.blocks) && member.blocks.map((b, idx) => (
+                    <p key={b.id || idx}>{typeof b.data?.text === 'string' ? b.data.text : ''}</p>
                   ))}
                 </div>
               </div>

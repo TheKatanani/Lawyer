@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSiteSettings } from '@/server/db/dal';
+import { getSiteSettingsOrNull } from '@/server/db/dal';
 import { listPublishedProjections } from '@/server/repositories/content';
 import { getSiteUrl } from '@/lib/seo';
 
@@ -7,33 +7,46 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   const siteUrl = getSiteUrl();
-  const settings = await getSiteSettings();
+  const settings = await getSiteSettingsOrNull();
 
   const [servicesAr, servicesEn, teamAr, articlesAr] = await Promise.all([
-    listPublishedProjections('service', 'ar'),
-    listPublishedProjections('service', 'en'),
-    listPublishedProjections('teamMember', 'ar'),
-    listPublishedProjections('article', 'ar'),
+    listPublishedProjections('service', 'ar').catch(() => []),
+    listPublishedProjections('service', 'en').catch(() => []),
+    listPublishedProjections('teamMember', 'ar').catch(() => []),
+    listPublishedProjections('article', 'ar').catch(() => []),
   ]);
 
+  const brandNameAr = settings?.brandNameAr || 'شركة رياض محمد الزهراني للمحاماة والاستشارات القانونية';
+  const brandNameEn = settings?.brandNameEn || 'Riyadh Mohammed Alzahrani Law Firm & Legal Consultations';
+  const taglineAr = settings?.taglineAr || '';
+  const taglineEn = settings?.taglineEn || '';
+  const aboutTextAr = settings?.aboutTextAr || '';
+  const aboutTextEn = settings?.aboutTextEn || '';
+  const addressAr = settings?.addressAr || 'جدة، المملكة العربية السعودية';
+  const addressEn = settings?.addressEn || 'Jeddah, Kingdom of Saudi Arabia';
+  const phone = settings?.phone || '+966557775504';
+  const whatsapp = settings?.whatsapp || '+966557775504';
+  const email = settings?.email || 'info@riyadhalzahrani.com';
+  const websiteUrl = settings?.websiteUrl || 'https://www.riyadhalzahrani.com';
+
   const lines: string[] = [
-    `# ${settings.brandNameAr} | ${settings.brandNameEn}`,
+    `# ${brandNameAr} | ${brandNameEn}`,
     '',
-    `> ${settings.taglineAr}`,
-    `> ${settings.taglineEn}`,
+    `> ${taglineAr}`,
+    `> ${taglineEn}`,
     '',
     '## Overview / نبذة عن الشركة',
-    settings.aboutTextAr,
+    aboutTextAr,
     '',
-    settings.aboutTextEn,
+    aboutTextEn,
     '',
     '## Contact Details / بيانات التواصل',
-    `- Headquarters (AR): ${settings.addressAr}`,
-    `- Headquarters (EN): ${settings.addressEn}`,
-    `- Phone / الهاتف: ${settings.phone}`,
-    `- WhatsApp / واتساب: ${settings.whatsapp}`,
-    `- Email / البريد الإلكتروني: ${settings.email}`,
-    `- Official Domain / الموقع الرسمي: ${settings.websiteUrl || 'https://www.riyadhalzahrani.com'}`,
+    `- Headquarters (AR): ${addressAr}`,
+    `- Headquarters (EN): ${addressEn}`,
+    `- Phone / الهاتف: ${phone}`,
+    `- WhatsApp / واتساب: ${whatsapp}`,
+    `- Email / البريد الإلكتروني: ${email}`,
+    `- Official Domain / الموقع الرسمي: ${websiteUrl}`,
     '',
     '## Key Pages / الصفحات الرئيسية',
     `- Arabic Home: ${siteUrl}/ar`,

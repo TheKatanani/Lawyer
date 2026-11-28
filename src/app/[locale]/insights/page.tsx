@@ -7,7 +7,7 @@ import { SupportedLocale } from '@/server/types';
 import { ArrowUpRight, Clock } from 'lucide-react';
 import { ScrollReveal } from '@/components/ui/ScrollReveal';
 import { buildPageMetadata } from '@/lib/seo';
-import { getSiteSettings } from '@/server/db/dal';
+import { getSiteSettingsOrNull } from '@/server/db/dal';
 import { pickLocalized } from '@/lib/settings-presenters';
 
 export const dynamic = 'force-dynamic';
@@ -44,7 +44,7 @@ export default async function InsightsPage({
 
   const [articles, settings] = await Promise.all([
     listPublishedProjections('article', currentLocale),
-    getSiteSettings(),
+    getSiteSettingsOrNull().catch(() => null),
   ]);
 
   return (
@@ -57,15 +57,15 @@ export default async function InsightsPage({
         <ScrollReveal direction="up">
           <div className="max-w-3xl space-y-4">
             <span className="text-xs font-semibold text-gold-ink uppercase tracking-wider">
-              {pickLocalized(currentLocale, settings.insightsSectionEyebrowAr, settings.insightsSectionEyebrowEn) ||
+              {pickLocalized(currentLocale, settings?.insightsSectionEyebrowAr, settings?.insightsSectionEyebrowEn) ||
                 t('insightsSection.eyebrow')}
             </span>
             <h1 className="font-heading-ar font-bold text-ink text-3xl sm:text-5xl">
-              {pickLocalized(currentLocale, settings.insightsSectionHeadingAr, settings.insightsSectionHeadingEn) ||
+              {pickLocalized(currentLocale, settings?.insightsSectionHeadingAr, settings?.insightsSectionHeadingEn) ||
                 t('insightsSection.heading')}
             </h1>
             <p className="text-muted text-base sm:text-lg leading-relaxed">
-              {pickLocalized(currentLocale, settings.insightsSectionDescAr, settings.insightsSectionDescEn) ||
+              {pickLocalized(currentLocale, settings?.insightsSectionDescAr, settings?.insightsSectionDescEn) ||
                 t('insightsSection.description')}
             </p>
           </div>

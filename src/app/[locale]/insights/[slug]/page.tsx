@@ -96,22 +96,27 @@ export default async function ArticleDetailPage({
 
         {/* Article Body Blocks */}
         <div className="space-y-6 text-ink text-base sm:text-lg leading-relaxed">
-          {article.blocks?.map((b, bIdx) => {
+          {(Array.isArray(article.blocks) ? article.blocks : []).map((b, bIdx) => {
+            const safeText = typeof b?.data?.text === 'string' ? b.data.text : '';
             if (b.type === 'heading') {
               return (
-                <ScrollReveal key={b.id} direction="up" delay={100 + bIdx * 40}>
+                <ScrollReveal key={b.id || bIdx} direction="up" delay={100 + bIdx * 40}>
                   <h2 className="font-heading-ar font-bold text-xl sm:text-2xl text-ink pt-4">
-                    {b.data?.text}
+                    {safeText}
                   </h2>
                 </ScrollReveal>
               );
             }
             if (b.type === 'list' && Array.isArray(b.data?.items)) {
               return (
-                <ScrollReveal key={b.id} direction="up" delay={100 + bIdx * 40}>
+                <ScrollReveal key={b.id || bIdx} direction="up" delay={100 + bIdx * 40}>
                   <ul className="list-disc list-inside space-y-2 text-muted px-2">
-                    {b.data.items.map((item: string, idx: number) => (
-                      <li key={idx}>{item}</li>
+                    {b.data.items.map((item: unknown, idx: number) => (
+                      <li key={idx}>
+                        {typeof item === 'string'
+                          ? item
+                          : String((item as any)?.title || (item as any)?.content || '')}
+                      </li>
                     ))}
                   </ul>
                 </ScrollReveal>
@@ -119,17 +124,17 @@ export default async function ArticleDetailPage({
             }
             if (b.type === 'quote') {
               return (
-                <ScrollReveal key={b.id} direction="up" delay={100 + bIdx * 40}>
+                <ScrollReveal key={b.id || bIdx} direction="up" delay={100 + bIdx * 40}>
                   <blockquote className="p-5 bg-surface border-s-4 border-gold text-ink italic rounded-sm">
-                    {b.data?.text}
+                    {safeText}
                   </blockquote>
                 </ScrollReveal>
               );
             }
             return (
-              <ScrollReveal key={b.id} direction="up" delay={100 + bIdx * 40}>
+              <ScrollReveal key={b.id || bIdx} direction="up" delay={100 + bIdx * 40}>
                 <div className="p-1">
-                  <p>{b.data?.text}</p>
+                  <p>{safeText}</p>
                 </div>
               </ScrollReveal>
             );

@@ -7,7 +7,7 @@ import { SupportedLocale } from '@/server/types';
 import { Scale } from 'lucide-react';
 import { ScrollReveal } from '@/components/ui/ScrollReveal';
 import { buildPageMetadata } from '@/lib/seo';
-import { getSiteSettings } from '@/server/db/dal';
+import { getSiteSettingsOrNull } from '@/server/db/dal';
 import { pickLocalized } from '@/lib/settings-presenters';
 
 export const dynamic = 'force-dynamic';
@@ -43,7 +43,7 @@ export default async function TeamPage({
 
   const [team, settings] = await Promise.all([
     listPublishedProjections('teamMember', currentLocale),
-    getSiteSettings(),
+    getSiteSettingsOrNull().catch(() => null),
   ]);
 
   return (
@@ -56,15 +56,15 @@ export default async function TeamPage({
         <ScrollReveal direction="up">
           <div className="max-w-3xl space-y-4">
             <span className="text-xs font-semibold text-gold-ink uppercase tracking-wider">
-              {pickLocalized(currentLocale, settings.teamSectionEyebrowAr, settings.teamSectionEyebrowEn) ||
+              {pickLocalized(currentLocale, settings?.teamSectionEyebrowAr, settings?.teamSectionEyebrowEn) ||
                 t('teamSection.eyebrow')}
             </span>
             <h1 className="font-heading-ar font-bold text-ink text-3xl sm:text-5xl">
-              {pickLocalized(currentLocale, settings.teamSectionHeadingAr, settings.teamSectionHeadingEn) ||
+              {pickLocalized(currentLocale, settings?.teamSectionHeadingAr, settings?.teamSectionHeadingEn) ||
                 t('teamSection.heading')}
             </h1>
             <p className="text-muted text-base sm:text-lg leading-relaxed">
-              {pickLocalized(currentLocale, settings.teamSectionDescAr, settings.teamSectionDescEn) ||
+              {pickLocalized(currentLocale, settings?.teamSectionDescAr, settings?.teamSectionDescEn) ||
                 t('teamSection.description')}
             </p>
           </div>
@@ -93,7 +93,7 @@ export default async function TeamPage({
                     {member.summary}
                   </p>
 
-                  {member.metadata?.verifiedCredentials && (
+                  {Array.isArray(member.metadata?.verifiedCredentials) && member.metadata.verifiedCredentials.length > 0 && (
                     <div className="pt-4 border-t border-border/60 flex flex-wrap gap-2">
                       {member.metadata.verifiedCredentials.map((cred: string, cIdx: number) => (
                         <span

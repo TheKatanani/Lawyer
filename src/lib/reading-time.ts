@@ -1,27 +1,28 @@
-export function countWordsFromText(text: string): number {
+export function countWordsFromText(text: unknown): number {
+  if (typeof text !== 'string') return 0;
   const cleaned = text.trim();
   if (!cleaned) return 0;
   return cleaned.split(/\s+/).filter(Boolean).length;
 }
 
 export function computeArticleReadingTimeMinutes(
-  summary?: string,
+  summary?: unknown,
   blocks?: Array<{ type?: string; data?: any }>
 ): number {
   const parts: string[] = [];
-  if (summary) parts.push(summary);
+  if (typeof summary === 'string' && summary.trim()) parts.push(summary);
 
   if (Array.isArray(blocks)) {
     for (const block of blocks) {
-      if (block?.data?.title) parts.push(String(block.data.title));
-      if (block?.data?.text) parts.push(String(block.data.text));
-      if (block?.data?.attribution) parts.push(String(block.data.attribution));
+      if (typeof block?.data?.title === 'string') parts.push(block.data.title);
+      if (typeof block?.data?.text === 'string') parts.push(block.data.text);
+      if (typeof block?.data?.attribution === 'string') parts.push(block.data.attribution);
       if (Array.isArray(block?.data?.items)) {
         for (const item of block.data.items) {
           if (typeof item === 'string') {
             parts.push(item);
-          } else if (item && (item.title || item.content)) {
-            parts.push(`${item.title || ''} ${item.content || ''}`);
+          } else if (item && typeof item === 'object' && (item.title || item.content)) {
+            parts.push(`${typeof item.title === 'string' ? item.title : ''} ${typeof item.content === 'string' ? item.content : ''}`);
           }
         }
       }
