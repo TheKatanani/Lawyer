@@ -38,6 +38,36 @@ export interface FirestoreConfigStatus {
   emulatorHost?: string;
 }
 
+export class FirestoreConfigurationError extends Error {
+  statusCode = 503;
+  code = 'FIREBASE_CONFIG_ERROR';
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'FirestoreConfigurationError';
+  }
+}
+
+export function isFirestoreConfigurationError(err: unknown): err is FirestoreConfigurationError {
+  if (!err || typeof err !== 'object') return false;
+  if (err instanceof FirestoreConfigurationError) return true;
+  const e = err as { name?: string; code?: string; message?: string };
+  if (e.name === 'FirestoreConfigurationError' || e.code === 'FIREBASE_CONFIG_ERROR') return true;
+  if (e.code === 'app/invalid-credential') return true;
+  const msg = String(e.message || '');
+  return (
+    msg.includes('Failed to parse private key') ||
+    msg.includes('Invalid FIREBASE_PRIVATE_KEY') ||
+    msg.includes('Firestore Admin credentials are missing')
+  );
+}
+
+export function getErrorHttpStatus(err: unknown, fallback = 500): number {
+  if (isFirestoreConfigurationError(err)) return 503;
+  const code = Number((err as { statusCode?: unknown })?.statusCode);
+  return Number.isInteger(code) && code >= 400 && code < 600 ? code : fallback;
+}
+
 export interface FirestorePingResult {
   ok: boolean;
   mode: 'emulator' | 'cloud' | 'unconfigured';
@@ -130,14 +160,14 @@ export function assertValidPrivateKey(privateKey: string): void {
   const compact = privateKey.replace(/\s+/g, '');
   const nonB64 = compact.replace(/[A-Za-z0-9+/=-]/g, '').length;
   if (!hasBegin || !hasEnd) {
-    throw new Error(
-      `Invalid FIREBASE_PRIVATE_KEY format (len=${privateKey.length}, compactLen=${compact.length}, nonB64=${nonB64}, hasBegin=${hasBegin}, hasEnd=${hasEnd}). Paste the full "private_key" value from the Firebase service account JSON.`
+    throw new FirestoreConfigurationError(
+      `Invalid FIREBASE_PRIVATE_KEY format (len=${privateKey.length}, compactLen=${compact.length}, nonB64=${nonB64}, hasBegin=${hasBegin}, hasEnd=${hasEnd}). Paste the full "private_key" value from the Firebase service account JSON (literal \\n, real newlines, and surrounding quotes are supported).`
     );
   }
   try {
     crypto.createPrivateKey(privateKey);
   } catch (err: any) {
-    throw new Error(
+    throw new FirestoreConfigurationError(
       `Invalid FIREBASE_PRIVATE_KEY ASN.1/PEM (len=${privateKey.length}, compactLen=${compact.length}, reason=${err?.code || err?.message || 'parse_error'}).`
     );
   }
@@ -151,13 +181,15 @@ function parseServiceAccountFromEnv(): ServiceAccountPayload | null {
     try {
       parsed = JSON.parse(rawJson);
     } catch {
-      throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON contains invalid JSON.');
+      throw new FirestoreConfigurationError('FIREBASE_SERVICE_ACCOUNT_JSON contains invalid JSON.');
     }
     const clientEmail = String(parsed.client_email || parsed.clientEmail || '').trim();
     const privateKey = normalizePrivateKey(String(parsed.private_key || parsed.privateKey || ''));
     const projectId = String(parsed.project_id || parsed.projectId || projectIdFallback).trim();
     if (!clientEmail || !privateKey) {
-      throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON is missing client_email or private_key.');
+      throw new FirestoreConfigurationError(
+        'FIREBASE_SERVICE_ACCOUNT_JSON is missing client_email or private_key.'
+      );
     }
     return { projectId, clientEmail, privateKey };
   }
@@ -230,24 +262,30 @@ export function getAdminApp(): App {
   } else {
     const sa = parseServiceAccountFromEnv();
     if (!sa) {
-      throw new Error(
+      throw new FirestoreConfigurationError(
         'Firestore Admin credentials are missing. Configure FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY (or FIREBASE_SERVICE_ACCOUNT_JSON), or set FIRESTORE_EMULATOR_HOST.'
       );
     }
     assertValidPrivateKey(sa.privateKey);
-    app =
-      existing ||
-      initializeApp(
-        {
-          credential: cert({
+    try {
+      app =
+        existing ||
+        initializeApp(
+          {
+            credential: cert({
+              projectId: sa.projectId,
+              clientEmail: sa.clientEmail,
+              privateKey: sa.privateKey,
+            }),
             projectId: sa.projectId,
-            clientEmail: sa.clientEmail,
-            privateKey: sa.privateKey,
-          }),
-          projectId: sa.projectId,
-        },
-        ADMIN_APP_NAME
+          },
+          ADMIN_APP_NAME
+        );
+    } catch (err: any) {
+      throw new FirestoreConfigurationError(
+        err?.message || 'Failed to initialize Firebase Admin credential.'
       );
+    }
   }
 
   cachedApp = app;

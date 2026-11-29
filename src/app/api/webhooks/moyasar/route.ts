@@ -9,6 +9,7 @@ import {
   getSiteSettingsOrNull,
   saveConsultation,
 } from '@/server/db/dal';
+import { getErrorHttpStatus } from '@/server/db/firestore';
 import { applySettledPaymentToRequest, fetchMoyasarPayment, mapMoyasarPaymentMethod } from '@/server/payments/moyasar';
 import { checkRateLimit, getClientIp } from '@/server/security/rate-limit';
 
@@ -207,7 +208,7 @@ export async function POST(req: NextRequest) {
     console.error('[MOYASAR_WEBHOOK_ERROR]', err);
     return NextResponse.json(
       { error: err.message || 'Webhook processing failed.' },
-      { status: 500 }
+      { status: getErrorHttpStatus(err, 500) }
     );
   }
 }

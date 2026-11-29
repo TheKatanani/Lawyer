@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { appendAuditLog, getAdminByEmail, saveAdmin } from '@/server/db/dal';
+import { getErrorHttpStatus } from '@/server/db/firestore';
 import { encodeSessionPayload, SESSION_COOKIE_NAME } from '@/server/auth/session';
 import { verifyPassword } from '@/server/auth/password';
 import { Role, AdminUser } from '@/server/types';
@@ -182,6 +183,9 @@ export async function POST(req: NextRequest) {
       },
     });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Session exchange failed.' }, { status: 500 });
+    return NextResponse.json(
+      { error: err.message || 'Session exchange failed.' },
+      { status: getErrorHttpStatus(err, 500) }
+    );
   }
 }

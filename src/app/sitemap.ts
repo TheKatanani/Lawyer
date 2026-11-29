@@ -5,7 +5,7 @@ import { getSiteUrl } from '@/lib/seo';
 export const dynamic = 'force-dynamic';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const origin = getSiteUrl();
+  const origin = getSiteUrl(undefined, { rejectLocalhost: true });
   const now = new Date();
 
   // Core Static Routes

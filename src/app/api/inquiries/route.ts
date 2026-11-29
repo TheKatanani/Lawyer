@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createInquiry } from '@/server/repositories/inquiries';
+import { getErrorHttpStatus } from '@/server/db/firestore';
 import { AudienceTag, SupportedLocale } from '@/server/types';
 
 const InquirySchema = z.object({
@@ -53,7 +54,7 @@ export async function POST(req: NextRequest) {
     if (err instanceof z.ZodError) {
       return NextResponse.json({ error: 'Validation failed', details: err.errors }, { status: 400 });
     }
-    const status = err.message?.includes('Rate limit') ? 429 : 500;
+    const status = err.message?.includes('Rate limit') ? 429 : getErrorHttpStatus(err, 500);
     return NextResponse.json({ error: err.message || 'Internal server error' }, { status });
   }
 }

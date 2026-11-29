@@ -17,21 +17,25 @@ function cleanConfiguredOrigin(value: string | undefined, rejectLocalhost: boole
  * Resolves the canonical public site origin from a single env variable (NEXT_PUBLIC_SITE_URL),
  * with safe fallbacks for preview/local environments.
  */
-export function getSiteUrl(overrideUrl?: string): string {
+export function getSiteUrl(
+  overrideUrl?: string,
+  options?: { rejectLocalhost?: boolean }
+): string {
   const isVercelDeployment = Boolean(
     process.env.VERCEL ||
       process.env.VERCEL_ENV ||
       process.env.VERCEL_URL ||
       process.env.VERCEL_PROJECT_PRODUCTION_URL
   );
+  const rejectLocalhost = Boolean(options?.rejectLocalhost || isVercelDeployment);
   const configured =
     overrideUrl?.trim() ||
-    cleanConfiguredOrigin(process.env.NEXT_PUBLIC_SITE_URL, isVercelDeployment) ||
+    cleanConfiguredOrigin(process.env.NEXT_PUBLIC_SITE_URL, rejectLocalhost) ||
     (process.env.VERCEL_PROJECT_PRODUCTION_URL
       ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.trim()}`
       : '') ||
     (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL.trim()}` : '') ||
-    cleanConfiguredOrigin(process.env.NEXT_PUBLIC_APP_ORIGIN, isVercelDeployment) ||
+    cleanConfiguredOrigin(process.env.NEXT_PUBLIC_APP_ORIGIN, rejectLocalhost) ||
     'https://www.riyadhalzahrani.com';
 
   return configured.replace(/\/+$/, '');

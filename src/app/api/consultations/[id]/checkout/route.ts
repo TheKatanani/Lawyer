@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getConsultationById, getSiteSettingsOrNull, saveConsultation } from '@/server/db/dal';
+import { getErrorHttpStatus } from '@/server/db/firestore';
 import {
   createMoyasarPaymentIntent,
   fetchMoyasarPaymentIntent,
@@ -24,51 +25,51 @@ export async function POST(
     );
   }
 
-  const consultationId = params.id;
-  const [consultation, settings] = await Promise.all([
-    getConsultationById(consultationId),
-    getSiteSettingsOrNull(),
-  ]);
-  const feeMinor =
-    consultation?.amountMinor || Math.round((settings?.consultationFee || 500) * 100);
-
-  if (consultation?.paymentStatus === 'paid') {
-    return NextResponse.json(
-      {
-        error: 'Consultation fee has already been paid.',
-        alreadyPaid: true,
-        paymentId: consultation.paymentId,
-      },
-      { status: 409 }
-    );
-  }
-
-  // Also check Moyasar in case payment completed on another serverless instance
-  const existingPaid = await findPaidMoyasarPaymentByMetadata(
-    'consultationId',
-    consultationId,
-    feeMinor,
-    false
-  );
-  if (existingPaid) {
-    return NextResponse.json(
-      {
-        error: 'Consultation fee has already been paid.',
-        alreadyPaid: true,
-        paymentId: existingPaid.id,
-      },
-      { status: 409 }
-    );
-  }
-
-  if (!isPaymentsEnabled()) {
-    return NextResponse.json({ error: 'Online payments are currently disabled.' }, { status: 503 });
-  }
-
-  const rawBody = await req.json().catch(() => ({}));
-  const locale = rawBody?.locale === 'en' ? 'en' : 'ar';
-
   try {
+    const consultationId = params.id;
+    const [consultation, settings] = await Promise.all([
+      getConsultationById(consultationId),
+      getSiteSettingsOrNull(),
+    ]);
+    const feeMinor =
+      consultation?.amountMinor || Math.round((settings?.consultationFee || 500) * 100);
+
+    if (consultation?.paymentStatus === 'paid') {
+      return NextResponse.json(
+        {
+          error: 'Consultation fee has already been paid.',
+          alreadyPaid: true,
+          paymentId: consultation.paymentId,
+        },
+        { status: 409 }
+      );
+    }
+
+    // Also check Moyasar in case payment completed on another serverless instance
+    const existingPaid = await findPaidMoyasarPaymentByMetadata(
+      'consultationId',
+      consultationId,
+      feeMinor,
+      false
+    );
+    if (existingPaid) {
+      return NextResponse.json(
+        {
+          error: 'Consultation fee has already been paid.',
+          alreadyPaid: true,
+          paymentId: existingPaid.id,
+        },
+        { status: 409 }
+      );
+    }
+
+    if (!isPaymentsEnabled()) {
+      return NextResponse.json({ error: 'Online payments are currently disabled.' }, { status: 503 });
+    }
+
+    const rawBody = await req.json().catch(() => ({}));
+    const locale = rawBody?.locale === 'en' ? 'en' : 'ar';
+
     const existingIntentId = (consultation as any)?.paymentIntentId;
     if (existingIntentId) {
       const existingIntent = await fetchMoyasarPaymentIntent(existingIntentId);
@@ -110,7 +111,7 @@ export async function POST(
     }
     return NextResponse.json(
       { error: err.message || 'Failed to prepare payment checkout.' },
-      { status: 500 }
+      { status: getErrorHttpStatus(err, 500) }
     );
   }
 }

@@ -7,6 +7,7 @@ import {
   getSiteSettingsOrNull,
   saveConsultation,
 } from '@/server/db/dal';
+import { getErrorHttpStatus } from '@/server/db/firestore';
 import { fetchMoyasarPayment, isPaymentsEnabled } from '@/server/payments/moyasar';
 import { ConsultationRequest } from '@/server/types';
 
@@ -226,7 +227,7 @@ export async function POST(req: NextRequest, { params: { id } }: Params) {
   } catch (err: any) {
     return NextResponse.json(
       { error: err.message || 'Payment verification failed.' },
-      { status: err.statusCode || 500 }
+      { status: getErrorHttpStatus(err, 500) }
     );
   }
 }

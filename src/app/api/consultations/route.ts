@@ -8,6 +8,7 @@ import {
   getTeamMemberBySlugOrId,
   saveConsultation,
 } from '@/server/db/dal';
+import { getErrorHttpStatus } from '@/server/db/firestore';
 import { runtimeIdempotencyKeys, runtimeRateLimits } from '@/server/security/runtime-cache';
 import { ConsultationRequest } from '@/server/types';
 import { normalizePhoneE164, buildWhatsAppMessage } from '@/server/utils/consultation';
@@ -302,7 +303,7 @@ export async function POST(req: NextRequest) {
   } catch (err: any) {
     return NextResponse.json(
       { error: err.message || 'Failed to process consultation request.' },
-      { status: 500 }
+      { status: getErrorHttpStatus(err, 500) }
     );
   }
 }

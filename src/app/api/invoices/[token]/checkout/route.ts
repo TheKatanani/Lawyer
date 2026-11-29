@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPaymentRequestByToken, savePaymentRequest } from '@/server/db/dal';
+import { getErrorHttpStatus } from '@/server/db/firestore';
 import {
   buildPaymentRequestReceipt,
   createMoyasarPaymentIntent,
@@ -28,69 +29,69 @@ export async function POST(
     );
   }
 
-  const pr = await getPaymentRequestByToken(token);
-  if (!pr) {
-    await logInvalidTokenProbe(ip, token, userAgent);
-    return NextResponse.json(
-      { error: 'طلب السداد غير موجود أو غير صالح' },
-      { status: 404 }
-    );
-  }
-
-  await reconcilePaidPaymentRequest(pr);
-
-  if (pr.status === 'paid') {
-    const receipt = buildPaymentRequestReceipt(pr);
-    return NextResponse.json(
-      {
-        error: 'تم سداد هذا الطلب مسبقاً ولا يمكن إنشاء عملية دفع جديدة.',
-        alreadyPaid: true,
-        data: {
-          id: pr.id,
-          token: pr.token,
-          clientName: pr.clientName,
-          serviceCategory: pr.serviceCategory,
-          amountSar: pr.amountSar,
-          amountMinor: pr.amountMinor,
-          currency: receipt.currency,
-          status: pr.status,
-          paymentMethod: pr.paymentMethod,
-          payerName: receipt.payerName,
-          moyasarPaymentId: pr.moyasarPaymentId,
-          maskedCard: receipt.maskedCard,
-          paidAt: pr.paidAt,
-          receipt,
-        },
-      },
-      { status: 409 }
-    );
-  }
-
-  if (pr.status === 'cancelled') {
-    return NextResponse.json(
-      { error: 'تم إلغاء طلب السداد ولا يمكن إتمام الدفع.' },
-      { status: 409 }
-    );
-  }
-
-  if (pr.expiresAt && new Date(pr.expiresAt).getTime() < Date.now()) {
-    return NextResponse.json(
-      { error: 'انتهت صلاحية رابط السداد.' },
-      { status: 410 }
-    );
-  }
-
-  if (!isPaymentsEnabled()) {
-    return NextResponse.json(
-      { error: 'خدمة الدفع الإلكتروني غير مفعلة حالياً.' },
-      { status: 503 }
-    );
-  }
-
-  const rawBody = await req.json().catch(() => ({}));
-  const locale = rawBody?.locale === 'en' ? 'en' : 'ar';
-
   try {
+    const pr = await getPaymentRequestByToken(token);
+    if (!pr) {
+      await logInvalidTokenProbe(ip, token, userAgent);
+      return NextResponse.json(
+        { error: 'طلب السداد غير موجود أو غير صالح' },
+        { status: 404 }
+      );
+    }
+
+    await reconcilePaidPaymentRequest(pr);
+
+    if (pr.status === 'paid') {
+      const receipt = buildPaymentRequestReceipt(pr);
+      return NextResponse.json(
+        {
+          error: 'تم سداد هذا الطلب مسبقاً ولا يمكن إنشاء عملية دفع جديدة.',
+          alreadyPaid: true,
+          data: {
+            id: pr.id,
+            token: pr.token,
+            clientName: pr.clientName,
+            serviceCategory: pr.serviceCategory,
+            amountSar: pr.amountSar,
+            amountMinor: pr.amountMinor,
+            currency: receipt.currency,
+            status: pr.status,
+            paymentMethod: pr.paymentMethod,
+            payerName: receipt.payerName,
+            moyasarPaymentId: pr.moyasarPaymentId,
+            maskedCard: receipt.maskedCard,
+            paidAt: pr.paidAt,
+            receipt,
+          },
+        },
+        { status: 409 }
+      );
+    }
+
+    if (pr.status === 'cancelled') {
+      return NextResponse.json(
+        { error: 'تم إلغاء طلب السداد ولا يمكن إتمام الدفع.' },
+        { status: 409 }
+      );
+    }
+
+    if (pr.expiresAt && new Date(pr.expiresAt).getTime() < Date.now()) {
+      return NextResponse.json(
+        { error: 'انتهت صلاحية رابط السداد.' },
+        { status: 410 }
+      );
+    }
+
+    if (!isPaymentsEnabled()) {
+      return NextResponse.json(
+        { error: 'خدمة الدفع الإلكتروني غير مفعلة حالياً.' },
+        { status: 503 }
+      );
+    }
+
+    const rawBody = await req.json().catch(() => ({}));
+    const locale = rawBody?.locale === 'en' ? 'en' : 'ar';
+
     if (pr.paymentIntentId) {
       const existing = await fetchMoyasarPaymentIntent(pr.paymentIntentId);
       if (existing && existing.status === 'created' && existing.client_secret) {
@@ -128,7 +129,7 @@ export async function POST(
     }
     return NextResponse.json(
       { error: err.message || 'تعذر تجهيز جلسة الدفع الإلكتروني.' },
-      { status: 500 }
+      { status: getErrorHttpStatus(err, 500) }
     );
   }
 }
