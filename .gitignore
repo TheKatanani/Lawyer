@@ -27,6 +27,7 @@ firebase-debug.log*
 # local env files
 .env*.local
 .env
+.env.example
 .data
 
 # raw unoptimized source images
