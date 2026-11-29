@@ -140,6 +140,8 @@ export function ConsultationForm({
   const [paymentProcessing, setPaymentProcessing] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const paymentElementRef = useRef<HTMLDivElement>(null);
+  const formSnapshotRef = useRef({ fullName, countryCode, phoneDigits, selectedService, services });
+  formSnapshotRef.current = { fullName, countryCode, phoneDigits, selectedService, services };
 
   // Custom Country Code dropdown state & date input ref
   const [countryOpen, setCountryOpen] = useState(false);
@@ -350,8 +352,9 @@ export function ConsultationForm({
             );
             const checkoutJson = await checkoutRes.json();
             if (checkoutRes.status === 409 && checkoutJson.alreadyPaid) {
+              const snap = formSnapshotRef.current;
               const selectedServiceLabel =
-                services.find((s) => s.id === selectedService)?.title ||
+                snap.services.find((s) => s.id === snap.selectedService)?.title ||
                 (isAr ? 'استشارة قانونية' : 'Legal Consultation');
               setSavedData({
                 reference: consultationResult.reference,
@@ -360,8 +363,8 @@ export function ConsultationForm({
                 paymentId: checkoutJson.paymentId,
                 amountSar: paymentData.amountSar,
                 method: checkoutJson.paymentMethod || 'moyasar',
-                clientName: fullName.trim(),
-                clientPhone: `${countryCode}${phoneDigits.replace(/[^\d]/g, '')}`,
+                clientName: snap.fullName.trim(),
+                clientPhone: `${snap.countryCode}${snap.phoneDigits.replace(/[^\d]/g, '')}`,
                 serviceName: selectedServiceLabel,
                 paidAt: new Date().toISOString(),
               });
@@ -402,8 +405,9 @@ export function ConsultationForm({
               throw new Error(verifyData.error || (isAr ? 'فشل تأكيد السداد لدى ميسر' : 'Verification failed'));
             }
 
+            const snap = formSnapshotRef.current;
             const selectedServiceLabel =
-              services.find((s) => s.id === selectedService)?.title ||
+              snap.services.find((s) => s.id === snap.selectedService)?.title ||
               (isAr ? 'استشارة قانونية' : 'Legal Consultation');
             setSavedData({
               reference: consultationResult.reference,
@@ -412,10 +416,10 @@ export function ConsultationForm({
               paymentId: payment.id,
               amountSar: paymentData.amountSar,
               method: verifyData.receipt?.method || 'creditcard',
-              clientName: verifyData.receipt?.clientName || fullName.trim(),
+              clientName: verifyData.receipt?.clientName || snap.fullName.trim(),
               clientPhone:
                 verifyData.receipt?.clientPhone ||
-                `${countryCode}${phoneDigits.replace(/[^\d]/g, '')}`,
+                `${snap.countryCode}${snap.phoneDigits.replace(/[^\d]/g, '')}`,
               serviceName: verifyData.receipt?.serviceName || selectedServiceLabel,
               paidAt: verifyData.receipt?.paidAt || new Date().toISOString(),
             });
@@ -758,9 +762,14 @@ export function ConsultationForm({
         {selectedPaymentMode === 'online' && (
           <div className="bg-surface border border-border rounded-sm p-5 sm:p-6 shadow-xs space-y-4">
             <div className="flex items-center justify-between border-b border-border pb-3">
-              <span className="font-bold text-xs text-ink flex items-center gap-1.5">
+              <span className="font-bold text-xs text-ink flex items-center gap-1.5 flex-wrap">
                 <Lock className="w-3.5 h-3.5 text-gold-ink" />
                 <span>{isAr ? 'بوابة سداد ميسّر الآمنة (Moyasar)' : 'Secure Moyasar Payment'}</span>
+                {paymentData.testMode && (
+                  <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-semibold">
+                    {isAr ? 'وضع الاختبار' : 'Test Mode'}
+                  </span>
+                )}
               </span>
               <span className="text-[10px] text-muted">Mada / Visa / Mastercard / Apple Pay</span>
             </div>

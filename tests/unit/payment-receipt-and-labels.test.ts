@@ -2,6 +2,13 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { formatPaymentMethodLabel } from '@/lib/payment-labels';
 import { buildPdfFromJpegBytes } from '@/lib/receipt-pdf';
+import {
+  getMoyasarMode,
+  getMoyasarPublishableKey,
+  getMoyasarSecretKey,
+  isMoyasarTestMode,
+  PaymentVerificationError,
+} from '@/server/payments/moyasar';
 import { POST as handleVerifyConsultation } from '@/app/api/consultations/[id]/verify-payment/route';
 import { deleteConsultationById, saveConsultation } from '@/server/db/dal';
 import { seedFirestore } from '@/server/db/seed';
@@ -120,5 +127,43 @@ describe('Friendly payment labels, PDF receipt binary & 3DS callback WhatsApp ha
     expect(res2.status).toBe(200);
     expect(body2.alreadyProcessed).toBe(true);
     expect(body2.whatsappUrl).toBe(body1.whatsappUrl);
+  });
+
+  it('controls Moyasar test vs live mode strictly via env flags and rejects mismatched keys', async () => {
+    const origMode = process.env.MOYASAR_MODE;
+    const origTestMode = process.env.MOYASAR_TEST_MODE;
+    const origTestPub = process.env.NEXT_PUBLIC_MOYASAR_TEST_PUBLISHABLE_KEY;
+    const origLivePub = process.env.NEXT_PUBLIC_MOYASAR_LIVE_PUBLISHABLE_KEY;
+    const origLiveSec = process.env.MOYASAR_LIVE_SECRET_KEY;
+
+    try {
+      delete process.env.MOYASAR_MODE;
+      delete process.env.MOYASAR_TEST_MODE;
+      expect(getMoyasarMode()).toBe('test');
+      expect(isMoyasarTestMode()).toBe(true);
+
+      process.env.NEXT_PUBLIC_MOYASAR_TEST_PUBLISHABLE_KEY = 'pk_test_env_only';
+      process.env.NEXT_PUBLIC_MOYASAR_LIVE_PUBLISHABLE_KEY = 'pk_live_env_only';
+      process.env.MOYASAR_LIVE_SECRET_KEY = 'sk_live_env_only';
+
+      expect(await getMoyasarPublishableKey()).toBe('pk_test_env_only');
+
+      // Flipping only MOYASAR_MODE switches cleanly to live keys
+      process.env.MOYASAR_MODE = 'live';
+      expect(isMoyasarTestMode()).toBe(false);
+      expect(await getMoyasarPublishableKey()).toBe('pk_live_env_only');
+      expect(await getMoyasarSecretKey()).toBe('sk_live_env_only');
+
+      // Guard: generic pk_test_/sk_test_ rejected under MOYASAR_MODE=live
+      delete process.env.MOYASAR_LIVE_SECRET_KEY;
+      process.env.MOYASAR_SECRET_KEY = 'sk_test_mismatch';
+      await expect(getMoyasarSecretKey()).rejects.toThrow(PaymentVerificationError);
+    } finally {
+      process.env.MOYASAR_MODE = origMode;
+      process.env.MOYASAR_TEST_MODE = origTestMode;
+      process.env.NEXT_PUBLIC_MOYASAR_TEST_PUBLISHABLE_KEY = origTestPub;
+      process.env.NEXT_PUBLIC_MOYASAR_LIVE_PUBLISHABLE_KEY = origLivePub;
+      process.env.MOYASAR_LIVE_SECRET_KEY = origLiveSec;
+    }
   });
 });

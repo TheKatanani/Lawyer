@@ -12,7 +12,7 @@ import { getErrorHttpStatus } from '@/server/db/firestore';
 import { runtimeIdempotencyKeys, runtimeRateLimits } from '@/server/security/runtime-cache';
 import { ConsultationRequest } from '@/server/types';
 import { normalizePhoneE164, buildWhatsAppMessage } from '@/server/utils/consultation';
-import { getMoyasarPublishableKey, isPaymentsEnabled } from '@/server/payments/moyasar';
+import { getMoyasarPublishableKey, isMoyasarTestMode, isPaymentsEnabled } from '@/server/payments/moyasar';
 
 export const dynamic = 'force-dynamic';
 
@@ -278,12 +278,15 @@ export async function POST(req: NextRequest) {
       whatsappUrl,
       payment: {
         enabled: paymentEnabled,
+        testMode: isMoyasarTestMode(),
         requirement: paymentRequirement,
         amountMinor,
         amountSar: consultationFee,
         currency: consultationCurrency,
         publishableKey: paymentEnabled ? publishableKey : '',
-        applePayEnabled: Boolean(settings?.applePayEnabled),
+        applePayEnabled: Boolean(
+          settings?.applePayEnabled || process.env.NEXT_PUBLIC_MOYASAR_APPLE_PAY_ENABLED === 'true'
+        ),
         notice:
           locale === 'en'
             ? settings?.paymentNoticeEn || 'Consultation booking fee is deductible upon representation retainer.'

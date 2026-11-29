@@ -6,6 +6,7 @@ import { getPaymentRequestByToken, getSiteSettings } from '@/server/db/dal';
 import {
   buildPaymentRequestReceipt,
   getMoyasarPublishableKey,
+  isMoyasarTestMode,
   isPaymentsEnabled,
   reconcilePaidPaymentRequest,
 } from '@/server/payments/moyasar';
@@ -48,8 +49,11 @@ export default async function PaymentPage({
 
   const settings = await getSiteSettings();
   const paymentsEnabled = isPaymentsEnabled();
+  const testMode = isMoyasarTestMode();
   const publishableKey = paymentsEnabled ? await getMoyasarPublishableKey() : '';
-  const applePayEnabled = paymentsEnabled && (settings.applePayEnabled ?? false);
+  const applePayEnabled =
+    paymentsEnabled &&
+    Boolean(settings.applePayEnabled || process.env.NEXT_PUBLIC_MOYASAR_APPLE_PAY_ENABLED === 'true');
   const officialPhone = settings.phone || '+966 55 777 5504';
   const officialWhatsApp = settings.whatsapp || '+966 55 777 5504';
 
@@ -79,6 +83,7 @@ export default async function PaymentPage({
       initialData={sanitizedData}
       locale={locale}
       paymentsEnabled={paymentsEnabled}
+      testMode={testMode}
       publishableKey={publishableKey}
       applePayEnabled={applePayEnabled}
       officialPhone={officialPhone}

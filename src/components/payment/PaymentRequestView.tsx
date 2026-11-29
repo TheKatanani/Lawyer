@@ -66,6 +66,7 @@ interface PaymentRequestViewProps {
   publishableKey: string;
   applePayEnabled: boolean;
   paymentsEnabled?: boolean;
+  testMode?: boolean;
   officialPhone: string;
   officialWhatsApp: string;
 }
@@ -76,6 +77,7 @@ export function PaymentRequestView({
   publishableKey,
   applePayEnabled,
   paymentsEnabled = false,
+  testMode = true,
   officialPhone,
   officialWhatsApp,
 }: PaymentRequestViewProps) {
@@ -591,10 +593,15 @@ export function PaymentRequestView({
             {paymentsEnabled && Boolean(publishableKey) ? (
               <div className="bg-surface rounded-2xl border border-border shadow-sm p-6 sm:p-8 space-y-6">
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
                     <h3 className="font-heading-ar font-bold text-lg text-ink flex items-center gap-2">
                       <CreditCard className="w-5 h-5 text-gold-ink" />
                       <span>{isAr ? 'خيارات الدفع الإلكتروني' : 'Payment Methods'}</span>
+                      {testMode && (
+                        <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-semibold">
+                          {isAr ? 'بيئة اختبار ميسّر' : 'Moyasar Test Mode'}
+                        </span>
+                      )}
                     </h3>
                     <div className="flex items-center gap-1.5 text-xs text-muted">
                       <Lock className="w-3.5 h-3.5 text-success" />

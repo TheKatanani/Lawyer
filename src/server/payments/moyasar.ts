@@ -56,38 +56,104 @@ export class PaymentVerificationError extends Error {
   }
 }
 
+export type MoyasarMode = 'test' | 'live';
+
+export function getMoyasarMode(): MoyasarMode {
+  const modeEnv = process.env.MOYASAR_MODE?.trim().toLowerCase();
+  if (modeEnv === 'live' || modeEnv === 'production') return 'live';
+  if (modeEnv === 'test' || modeEnv === 'sandbox') return 'test';
+
+  const testFlag = process.env.MOYASAR_TEST_MODE?.trim().toLowerCase();
+  if (testFlag === 'false' || testFlag === '0') return 'live';
+  if (testFlag === 'true' || testFlag === '1') return 'test';
+
+  return 'test';
+}
+
+export function isMoyasarTestMode(): boolean {
+  return getMoyasarMode() === 'test';
+}
+
 export function isPaymentsEnabled(): boolean {
   return process.env.PAYMENTS_ENABLED === 'true';
 }
 
+function keyMatchesMode(key: string, mode: MoyasarMode): boolean {
+  if (!key) return false;
+  if (mode === 'live') {
+    return !key.startsWith('pk_test_') && !key.startsWith('sk_test_');
+  }
+  return !key.startsWith('pk_live_') && !key.startsWith('sk_live_');
+}
+
 export async function getMoyasarSecretKey(): Promise<string> {
+  const mode = getMoyasarMode();
+  const modeKey =
+    mode === 'live'
+      ? process.env.MOYASAR_LIVE_SECRET_KEY?.trim()
+      : process.env.MOYASAR_TEST_SECRET_KEY?.trim();
+  if (modeKey && keyMatchesMode(modeKey, mode)) {
+    return modeKey;
+  }
+
+  const genericEnv = process.env.MOYASAR_SECRET_KEY?.trim() || '';
+  if (genericEnv) {
+    if (!keyMatchesMode(genericEnv, mode)) {
+      throw new PaymentVerificationError(
+        'PAYMENT_MODE_MISMATCH',
+        `Moyasar secret key does not match active MOYASAR_MODE="${mode}".`,
+        503
+      );
+    }
+    return genericEnv;
+  }
+
   try {
     const settings = await getSiteSettingsOrNull();
-    if (settings?.moyasarSecretKey?.trim()) {
-      return settings.moyasarSecretKey.trim();
+    const dbKey = settings?.moyasarSecretKey?.trim() || '';
+    if (dbKey && keyMatchesMode(dbKey, mode)) {
+      return dbKey;
     }
   } catch {
-    // Fallback strictly to server env when settings check fails
+    // Ignore DB errors when env is absent
   }
-  return process.env.MOYASAR_SECRET_KEY || '';
+
+  return '';
 }
 
 export async function getMoyasarPublishableKey(): Promise<string> {
-  try {
-    const settings = await getSiteSettingsOrNull();
-    if (settings?.moyasarPublishableKey?.trim()) {
-      return settings.moyasarPublishableKey.trim();
-    }
-  } catch {
-    // Fallback strictly to server env when settings check fails
+  const mode = getMoyasarMode();
+  const modeKey =
+    mode === 'live'
+      ? process.env.NEXT_PUBLIC_MOYASAR_LIVE_PUBLISHABLE_KEY?.trim() ||
+        process.env.MOYASAR_LIVE_PUBLISHABLE_KEY?.trim()
+      : process.env.NEXT_PUBLIC_MOYASAR_TEST_PUBLISHABLE_KEY?.trim() ||
+        process.env.MOYASAR_TEST_PUBLISHABLE_KEY?.trim();
+  if (modeKey && keyMatchesMode(modeKey, mode)) {
+    return modeKey;
   }
+
   const dynamicPublicKeyName = 'NEXT_PUBLIC_MOYASAR_PUBLISHABLE_KEY';
-  return (
+  const genericEnv =
     process.env.MOYASAR_PUBLISHABLE_KEY?.trim() ||
     process.env[dynamicPublicKeyName]?.trim() ||
     process.env.NEXT_PUBLIC_MOYASAR_PUBLISHABLE_KEY?.trim() ||
-    ''
-  );
+    '';
+  if (genericEnv) {
+    return keyMatchesMode(genericEnv, mode) ? genericEnv : '';
+  }
+
+  try {
+    const settings = await getSiteSettingsOrNull();
+    const dbKey = settings?.moyasarPublishableKey?.trim() || '';
+    if (dbKey && keyMatchesMode(dbKey, mode)) {
+      return dbKey;
+    }
+  } catch {
+    // Ignore DB errors when env is absent
+  }
+
+  return '';
 }
 
 export async function fetchMoyasarPayment(paymentId: string): Promise<MoyasarPayment> {
