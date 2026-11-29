@@ -8,10 +8,60 @@ import {
   saveConsultation,
 } from '@/server/db/dal';
 import { getErrorHttpStatus } from '@/server/db/firestore';
-import { fetchMoyasarPayment, isPaymentsEnabled } from '@/server/payments/moyasar';
+import { fetchMoyasarPayment, isPaymentsEnabled, mapMoyasarPaymentMethod } from '@/server/payments/moyasar';
 import { ConsultationRequest } from '@/server/types';
+import { buildWhatsAppMessage } from '@/server/utils/consultation';
 
 export const dynamic = 'force-dynamic';
+
+function buildConsultationVerifyResponse(
+  consultation: ConsultationRequest,
+  settings: Awaited<ReturnType<typeof getSiteSettingsOrNull>>,
+  options?: { alreadyProcessed?: boolean }
+) {
+  const locale: 'ar' | 'en' = consultation.locale === 'en' ? 'en' : 'ar';
+  const serviceName =
+    locale === 'en'
+      ? consultation.serviceLabelSnapshot?.en || 'Legal Consultation'
+      : consultation.serviceLabelSnapshot?.ar || 'استشارة قانونية';
+  const lawyerLabel =
+    locale === 'en'
+      ? consultation.preferredLawyerLabelSnapshot?.en || 'No preference'
+      : consultation.preferredLawyerLabelSnapshot?.ar || 'لا يوجد تفضيل';
+
+  const destinationWhatsApp =
+    settings?.whatsapp || process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '+966557775504';
+  const cleanDestination = destinationWhatsApp.replace(/[^\d]/g, '');
+  const messageText = buildWhatsAppMessage({
+    reference: consultation.reference,
+    fullName: consultation.fullName,
+    phone: consultation.phone,
+    serviceName,
+    preferredLawyer: lawyerLabel,
+    preferredDate: consultation.preferredDate,
+    locale,
+  });
+  const whatsappUrl = `https://wa.me/${cleanDestination}?text=${encodeURIComponent(messageText)}`;
+
+  return {
+    success: true,
+    ...(options?.alreadyProcessed ? { alreadyProcessed: true } : {}),
+    consultation,
+    whatsappUrl,
+    receipt: {
+      reference: consultation.reference,
+      paymentId: consultation.paymentId,
+      amountSar: (consultation.amountMinor || 0) / 100,
+      currency: consultation.currency || 'SAR',
+      method: consultation.paymentMethod || 'creditcard',
+      paidAt: consultation.paidAt,
+      clientName: consultation.fullName,
+      clientPhone: consultation.phone,
+      serviceName,
+      preferredDate: consultation.preferredDate,
+    },
+  };
+}
 
 const VerifyConsultationPaymentSchema = z.object({
   paymentId: z.string().trim().min(1).max(120).optional(),
@@ -71,19 +121,10 @@ export async function POST(req: NextRequest, { params: { id } }: Params) {
 
     // Idempotent: If already marked as paid, return persisted consultation receipt
     if (consultation && consultation.paymentStatus === 'paid') {
-      return NextResponse.json({
-        success: true,
-        consultation,
-        alreadyProcessed: true,
-        receipt: {
-          reference: consultation.reference,
-          paymentId: consultation.paymentId,
-          amountSar: (consultation.amountMinor || 0) / 100,
-          currency: consultation.currency || 'SAR',
-          method: consultation.paymentMethod,
-          paidAt: consultation.paidAt,
-        },
-      });
+      const settings = await getSiteSettingsOrNull();
+      return NextResponse.json(
+        buildConsultationVerifyResponse(consultation, settings, { alreadyProcessed: true })
+      );
     }
 
     // Direct server verification with Moyasar API
@@ -155,13 +196,7 @@ export async function POST(req: NextRequest, { params: { id } }: Params) {
     }
 
     const nowIso = new Date().toISOString();
-    const sourceCompany = (verifiedPayment.source?.company || verifiedPayment.source?.type || 'card').toLowerCase();
-    const paymentMethodMapped =
-      sourceCompany === 'mada'
-        ? 'mada'
-        : sourceCompany === 'applepay'
-        ? 'applepay'
-        : 'creditcard';
+    const paymentMethodMapped = mapMoyasarPaymentMethod(verifiedPayment) || 'creditcard';
 
     consultation.paymentStatus = 'paid';
     consultation.paymentId = verifiedPayment.id;
@@ -212,18 +247,7 @@ export async function POST(req: NextRequest, { params: { id } }: Params) {
       createdAt: nowIso,
     });
 
-    return NextResponse.json({
-      success: true,
-      consultation,
-      receipt: {
-        reference: consultation.reference,
-        paymentId: verifiedPayment.id,
-        amountSar: verifiedPayment.amount / 100,
-        currency: verifiedPayment.currency,
-        method: paymentMethodMapped,
-        paidAt: nowIso,
-      },
-    });
+    return NextResponse.json(buildConsultationVerifyResponse(consultation, settings));
   } catch (err: any) {
     return NextResponse.json(
       { error: err.message || 'Payment verification failed.' },

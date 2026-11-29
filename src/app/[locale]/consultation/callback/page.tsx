@@ -4,6 +4,7 @@ import { unstable_noStore as noStore } from 'next/cache';
 import { setRequestLocale } from 'next-intl/server';
 import { ConsultationPaymentCallback } from '@/components/consultation/ConsultationPaymentCallback';
 import { isPaymentsEnabled } from '@/server/payments/moyasar';
+import { getSiteSettingsOrNull } from '@/server/db/dal';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,9 +31,13 @@ export async function generateMetadata({ params: { locale } }: Props): Promise<M
   };
 }
 
-export default function PaymentCallbackPage({ params: { locale }, searchParams }: Props) {
+export default async function PaymentCallbackPage({ params: { locale }, searchParams }: Props) {
   noStore();
   setRequestLocale(locale);
+
+  const settings = await getSiteSettingsOrNull().catch(() => null);
+  const officialWhatsApp =
+    settings?.whatsapp || process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '+966557775504';
 
   // Moyasar sends status ('paid' | 'failed') and message ('APPROVED' or failure reason).
   // Only treat 'message' as an error when status is explicitly failed.
@@ -55,6 +60,7 @@ export default function PaymentCallbackPage({ params: { locale }, searchParams }
           consultationId={searchParams.consultation || ''}
           errorMessage={errorMessage}
           paymentsEnabled={isPaymentsEnabled()}
+          officialWhatsApp={officialWhatsApp}
         />
       </Suspense>
     </div>

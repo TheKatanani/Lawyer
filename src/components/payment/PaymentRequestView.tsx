@@ -17,6 +17,7 @@ import {
   Clock,
   FileText,
 } from 'lucide-react';
+import { formatPaymentMethodLabel } from '@/lib/payment-labels';
 
 declare global {
   interface Window {
@@ -291,7 +292,7 @@ export function PaymentRequestView({
     <div class="row"><span>${isAr ? 'اسم الدافع / العميل' : 'Payer / Client Name'}</span><strong>${escapeHtml(receiptPayerName)}</strong></div>
     <div class="row"><span>${isAr ? 'بيان الخدمة' : 'Legal Service'}</span><strong>${escapeHtml(data.serviceCategory)}</strong></div>
     <div class="row"><span>${isAr ? 'تاريخ السداد' : 'Payment Date'}</span><strong>${escapeHtml(formattedDate)}</strong></div>
-    <div class="row"><span>${isAr ? 'وسيلة الدفع' : 'Payment Method'}</span><strong>${escapeHtml(String(receiptMethod || 'Card'))} ${receiptMaskedCard ? escapeHtml(receiptMaskedCard) : ''}</strong></div>
+    <div class="row"><span>${isAr ? 'وسيلة الدفع' : 'Payment Method'}</span><strong>${escapeHtml(formatPaymentMethodLabel(receiptMethod, locale))} ${receiptMaskedCard ? escapeHtml(receiptMaskedCard) : ''}</strong></div>
     <div class="amt"><span>${isAr ? 'المبلغ المسدد' : 'Total Paid'}</span><span>${receiptAmountSar.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${escapeHtml(receiptCurrency)}</span></div>
   </div>
 </body>
@@ -432,14 +433,8 @@ export function PaymentRequestView({
               <div className="p-3.5 rounded-xl bg-canvas/60 border border-border/40 space-y-1">
                 <span className="text-xs text-muted block">{isAr ? 'وسيلة الدفع والمعرّف' : 'Method & Transaction ID'}</span>
                 <div className="flex items-center gap-2">
-                  <span className="font-semibold text-ink uppercase">
-                    {receiptMethod === 'applepay'
-                      ? 'Apple Pay'
-                      : receiptMethod === 'mada'
-                      ? 'Mada (مدى)'
-                      : receiptMethod === 'office'
-                      ? (isAr ? 'سداد مكتبي' : 'Office Cash')
-                      : 'Card'}
+                  <span className="font-semibold text-ink">
+                    {formatPaymentMethodLabel(receiptMethod, locale)}
                   </span>
                   {receiptMaskedCard && (
                     <span className="text-xs text-muted font-mono">{receiptMaskedCard}</span>

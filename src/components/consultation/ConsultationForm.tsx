@@ -21,8 +21,11 @@ import {
   CreditCard,
   Building,
   Lock,
+  Download,
 } from 'lucide-react';
 import { ScrollReveal } from '@/components/ui/ScrollReveal';
+import { formatPaymentMethodLabel } from '@/lib/payment-labels';
+import { downloadConsultationReceiptPdf } from '@/lib/receipt-pdf';
 
 declare global {
   interface Window {
@@ -119,7 +122,12 @@ export function ConsultationForm({
     paymentId?: string;
     amountSar?: number;
     method?: string;
+    clientName?: string;
+    clientPhone?: string;
+    serviceName?: string;
+    paidAt?: string;
   } | null>(null);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [copiedRef, setCopiedRef] = useState(false);
 
   // Moyasar Payment Step State
@@ -342,13 +350,20 @@ export function ConsultationForm({
             );
             const checkoutJson = await checkoutRes.json();
             if (checkoutRes.status === 409 && checkoutJson.alreadyPaid) {
+              const selectedServiceLabel =
+                services.find((s) => s.id === selectedService)?.title ||
+                (isAr ? 'استشارة قانونية' : 'Legal Consultation');
               setSavedData({
                 reference: consultationResult.reference,
                 whatsappUrl: consultationResult.whatsappUrl,
                 paid: true,
                 paymentId: checkoutJson.paymentId,
                 amountSar: paymentData.amountSar,
-                method: 'Moyasar',
+                method: checkoutJson.paymentMethod || 'moyasar',
+                clientName: fullName.trim(),
+                clientPhone: `${countryCode}${phoneDigits.replace(/[^\d]/g, '')}`,
+                serviceName: selectedServiceLabel,
+                paidAt: new Date().toISOString(),
               });
               setPaymentStep(false);
               return false;
@@ -387,13 +402,22 @@ export function ConsultationForm({
               throw new Error(verifyData.error || (isAr ? 'فشل تأكيد السداد لدى ميسر' : 'Verification failed'));
             }
 
+            const selectedServiceLabel =
+              services.find((s) => s.id === selectedService)?.title ||
+              (isAr ? 'استشارة قانونية' : 'Legal Consultation');
             setSavedData({
               reference: consultationResult.reference,
-              whatsappUrl: consultationResult.whatsappUrl,
+              whatsappUrl: verifyData.whatsappUrl || consultationResult.whatsappUrl,
               paid: true,
               paymentId: payment.id,
               amountSar: paymentData.amountSar,
-              method: verifyData.receipt?.method || 'Mada/Card',
+              method: verifyData.receipt?.method || 'creditcard',
+              clientName: verifyData.receipt?.clientName || fullName.trim(),
+              clientPhone:
+                verifyData.receipt?.clientPhone ||
+                `${countryCode}${phoneDigits.replace(/[^\d]/g, '')}`,
+              serviceName: verifyData.receipt?.serviceName || selectedServiceLabel,
+              paidAt: verifyData.receipt?.paidAt || new Date().toISOString(),
             });
             setPaymentStep(false);
           } catch (err: any) {
@@ -506,21 +530,60 @@ export function ConsultationForm({
           </button>
         </div>
 
-        {/* Payment Confirmation Badge if paid */}
+        {/* Payment Confirmation Badge & Receipt PDF Download if paid */}
         {savedData.paid && (
-          <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-sm text-start space-y-1.5 text-xs text-emerald-950">
+          <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-sm text-start space-y-3 text-xs text-emerald-950">
             <div className="flex items-center justify-between font-bold">
               <span className="flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4 text-emerald-700" />
                 <span>{isAr ? 'تم سداد رسوم الاستشارة إلكترونياً' : 'Consultation Fee Paid Online'}</span>
               </span>
-              <span className="font-mono text-sm">{savedData.amountSar} ر.س</span>
+              <span className="font-mono text-sm">
+                {savedData.amountSar} {isAr ? 'ر.س' : 'SAR'}
+              </span>
             </div>
             {savedData.paymentId && (
-              <div className="text-[11px] text-emerald-800/80 font-mono" dir="ltr">
-                Moyasar ID: {savedData.paymentId} ({savedData.method || 'Mada/Card'})
+              <div className="text-[11px] text-emerald-900 flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  {isAr ? 'وسيلة الدفع:' : 'Method:'}{' '}
+                  <strong>{formatPaymentMethodLabel(savedData.method, locale)}</strong>
+                </span>
+                <span className="font-mono opacity-80" dir="ltr">
+                  Moyasar ID: {savedData.paymentId}
+                </span>
               </div>
             )}
+            <button
+              type="button"
+              disabled={downloadingPdf}
+              onClick={async () => {
+                setDownloadingPdf(true);
+                try {
+                  await downloadConsultationReceiptPdf({
+                    reference: savedData.reference,
+                    clientName: savedData.clientName,
+                    clientPhone: savedData.clientPhone,
+                    serviceName: savedData.serviceName,
+                    amountSar: savedData.amountSar ?? 500,
+                    currency: 'SAR',
+                    paymentMethod: savedData.method,
+                    paymentId: savedData.paymentId,
+                    paidAt: savedData.paidAt,
+                    locale,
+                  });
+                } finally {
+                  setDownloadingPdf(false);
+                }
+              }}
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-surface border border-emerald-300 text-emerald-900 rounded text-xs font-semibold hover:bg-emerald-100/60 transition-colors cursor-pointer disabled:opacity-60"
+            >
+              {downloadingPdf ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Download className="w-4 h-4 text-emerald-700" />
+              )}
+              <span>{isAr ? 'تحميل الفاتورة / الإيصال (PDF)' : 'Download Receipt / Invoice (PDF)'}</span>
+            </button>
           </div>
         )}
 

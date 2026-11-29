@@ -10,10 +10,11 @@ import {
   ExternalLink,
   ShieldCheck,
   CreditCard,
-  ArrowRight,
-  ArrowLeft,
-  Building,
+  MessageCircle,
+  Download,
 } from 'lucide-react';
+import { formatPaymentMethodLabel } from '@/lib/payment-labels';
+import { downloadConsultationReceiptPdf } from '@/lib/receipt-pdf';
 
 interface Props {
   locale: string;
@@ -22,6 +23,7 @@ interface Props {
   consultationId: string;
   errorMessage?: string;
   paymentsEnabled?: boolean;
+  officialWhatsApp?: string;
 }
 
 export function ConsultationPaymentCallback({
@@ -31,6 +33,7 @@ export function ConsultationPaymentCallback({
   consultationId,
   errorMessage,
   paymentsEnabled = false,
+  officialWhatsApp = '+966557775504',
 }: Props) {
   const isAr = locale === 'ar';
   const [loading, setLoading] = useState(true);
@@ -39,6 +42,8 @@ export function ConsultationPaymentCallback({
     paymentStatus === 'failed' ? (errorMessage || null) : null
   );
   const [receiptData, setReceiptData] = useState<any>(null);
+  const [whatsappUrl, setWhatsappUrl] = useState<string>('');
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -92,6 +97,9 @@ export function ConsultationPaymentCallback({
         setError(null);
         setVerified(true);
         setReceiptData(data.receipt || data.consultation);
+        if (typeof data.whatsappUrl === 'string' && data.whatsappUrl.trim()) {
+          setWhatsappUrl(data.whatsappUrl);
+        }
       } catch (err: any) {
         setError(err.message);
       } finally {
@@ -159,6 +167,38 @@ export function ConsultationPaymentCallback({
     );
   }
 
+  const cleanPhone = officialWhatsApp.replace(/[^\d]/g, '') || '966557775504';
+  const fallbackWaText = isAr
+    ? `السلام عليكم، تم سداد رسوم طلب الاستشارة رقم (${receiptData?.reference || consultationId}) بنجاح وأرغب في المتابعة وتأكيد الموعد.`
+    : `Hello, I have paid for consultation reference (${receiptData?.reference || consultationId}) and would like to continue to confirm my appointment.`;
+  const effectiveWhatsappUrl =
+    whatsappUrl || `https://wa.me/${cleanPhone}?text=${encodeURIComponent(fallbackWaText)}`;
+
+  const handleDownloadPdf = async () => {
+    setDownloadingPdf(true);
+    try {
+      await downloadConsultationReceiptPdf({
+        reference: receiptData?.reference || consultationId,
+        clientName: receiptData?.clientName,
+        clientPhone: receiptData?.clientPhone,
+        serviceName: receiptData?.serviceName,
+        amountSar: receiptData?.amountSar ?? 500,
+        currency: receiptData?.currency || 'SAR',
+        paymentMethod: receiptData?.method || receiptData?.paymentMethod,
+        paymentId: receiptData?.paymentId || paymentId,
+        paidAt: receiptData?.paidAt,
+        locale,
+      });
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
+  const friendlyMethod = formatPaymentMethodLabel(
+    receiptData?.method || receiptData?.paymentMethod,
+    locale
+  );
+
   return (
     <div className="max-w-xl w-full mx-auto p-6 sm:p-10 bg-surface border border-border rounded-sm space-y-6 shadow-sm">
       <div className="text-center space-y-3">
@@ -205,9 +245,9 @@ export function ConsultationPaymentCallback({
 
         <div className="flex items-center justify-between border-b border-border pb-3">
           <span className="text-muted">{isAr ? 'وسيلة الدفع' : 'Payment Method'}</span>
-          <span className="font-bold text-ink flex items-center gap-1.5 uppercase font-mono text-[11px]">
+          <span className="font-bold text-ink flex items-center gap-1.5 text-xs">
             <CreditCard className="w-3.5 h-3.5 text-gold-ink" />
-            <span>{receiptData?.method || 'Moyasar Mada/Card'}</span>
+            <span>{friendlyMethod}</span>
           </span>
         </div>
 
@@ -217,6 +257,33 @@ export function ConsultationPaymentCallback({
             {receiptData?.paymentId || paymentId}
           </span>
         </div>
+      </div>
+
+      {/* Primary Post-Payment Actions: Continue on WhatsApp + Download PDF Receipt */}
+      <div className="space-y-3">
+        <a
+          href={effectiveWhatsappUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-3.5 bg-[#25D366] hover:bg-[#20BA5A] text-white font-bold text-sm sm:text-base rounded-sm shadow-sm transition-colors"
+        >
+          <MessageCircle className="w-5 h-5 fill-current" />
+          <span>{isAr ? 'متابعة عبر واتساب' : 'Continue on WhatsApp'}</span>
+        </a>
+
+        <button
+          type="button"
+          disabled={downloadingPdf}
+          onClick={handleDownloadPdf}
+          className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 bg-canvas border border-gold/50 text-ink rounded-sm text-xs sm:text-sm font-semibold hover:bg-gold/10 transition-colors cursor-pointer disabled:opacity-60"
+        >
+          {downloadingPdf ? (
+            <Loader2 className="w-4 h-4 animate-spin text-gold-ink" />
+          ) : (
+            <Download className="w-4 h-4 text-gold-ink" />
+          )}
+          <span>{isAr ? 'تحميل الفاتورة / الإيصال (PDF)' : 'Download Receipt / Invoice (PDF)'}</span>
+        </button>
       </div>
 
       <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3">
