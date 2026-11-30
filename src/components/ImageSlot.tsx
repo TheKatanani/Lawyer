@@ -1,6 +1,14 @@
+'use client';
+
 import React from 'react';
 import Image from 'next/image';
-import { SITE_IMAGES, type ImageLocale, type SiteImageSlug } from '@/lib/site-images';
+import {
+  resolveImageSrc,
+  SITE_IMAGES,
+  type ImageLocale,
+  type SiteImageSlug,
+} from '@/lib/site-images';
+import { useSiteImageOverrides } from './SiteImagesProvider';
 
 interface ImageSlotProps {
   slug: SiteImageSlug;
@@ -30,11 +38,13 @@ export function ImageSlot({
   children,
 }: ImageSlotProps) {
   const image = SITE_IMAGES[slug];
+  const overrides = useSiteImageOverrides();
+  const src = resolveImageSrc(overrides, slug, image.src);
 
   return (
     <div className={`relative overflow-hidden bg-signature ${aspectClassName} ${className}`}>
       <Image
-        src={image.src}
+        src={src}
         alt={altOverride ?? image.alt[locale]}
         fill
         priority={priority}

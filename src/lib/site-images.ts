@@ -173,6 +173,81 @@ export const SITE_IMAGES = {
 } as const satisfies Record<string, SiteImageMeta>;
 
 export type SiteImageSlug = keyof typeof SITE_IMAGES;
+export const SITE_LOGO_KEY = 'site-logo' as const;
+export const DEFAULT_LOGO_SRC = '/logo-gold-emblem.png';
+export type SiteImageKey = SiteImageSlug | typeof SITE_LOGO_KEY;
+export const SITE_IMAGE_KEYS: readonly SiteImageKey[] = [
+  ...(Object.keys(SITE_IMAGES) as SiteImageSlug[]),
+  SITE_LOGO_KEY,
+];
+export type SiteImageOverrides = Record<string, string>;
+
+const CLOUDINARY_HTTPS_PREFIX = 'https://res.cloudinary.com/';
+const MAX_OVERRIDE_URL_LENGTH = 500;
+
+export const DEFAULT_CLOUDINARY_URLS: Record<SiteImageKey, string> = {
+  'home-hero':
+    'https://res.cloudinary.com/dhgk61npp/image/upload/v1795962806/rma-site/defaults/home-hero.webp',
+  'about-library':
+    'https://res.cloudinary.com/dhgk61npp/image/upload/v1795962797/rma-site/defaults/about-library.webp',
+  'criminal-litigation':
+    'https://res.cloudinary.com/dhgk61npp/image/upload/v1795962803/rma-site/defaults/criminal-litigation.webp',
+  'civil-litigation':
+    'https://res.cloudinary.com/dhgk61npp/image/upload/v1795962801/rma-site/defaults/civil-litigation.webp',
+  'family-law':
+    'https://res.cloudinary.com/dhgk61npp/image/upload/v1795962797/rma-site/defaults/about-library.webp',
+  'estate-disputes':
+    'https://res.cloudinary.com/dhgk61npp/image/upload/v1795962805/rma-site/defaults/estate-disputes.webp',
+  'administrative-litigation':
+    'https://res.cloudinary.com/dhgk61npp/image/upload/v1795962798/rma-site/defaults/administrative-litigation.webp',
+  'commercial-corporate':
+    'https://res.cloudinary.com/dhgk61npp/image/upload/v1795962802/rma-site/defaults/commercial-corporate.webp',
+  'banking-finance':
+    'https://res.cloudinary.com/dhgk61npp/image/upload/v1795962800/rma-site/defaults/banking-finance.webp',
+  'enforcement-debt-recovery':
+    'https://res.cloudinary.com/dhgk61npp/image/upload/v1795962804/rma-site/defaults/enforcement-debt-recovery.webp',
+  'real-estate-construction':
+    'https://res.cloudinary.com/dhgk61npp/image/upload/v1795962798/rma-site/defaults/administrative-litigation.webp',
+  'labour-employment':
+    'https://res.cloudinary.com/dhgk61npp/image/upload/v1795962808/rma-site/defaults/labour-employment.webp',
+  'arbitration-mediation':
+    'https://res.cloudinary.com/dhgk61npp/image/upload/v1795962799/rma-site/defaults/arbitration-mediation.webp',
+  'bankruptcy-restructuring':
+    'https://res.cloudinary.com/dhgk61npp/image/upload/v1795962804/rma-site/defaults/enforcement-debt-recovery.webp',
+  'waqf-family-wealth':
+    'https://res.cloudinary.com/dhgk61npp/image/upload/v1795962810/rma-site/defaults/waqf-family-wealth.webp',
+  'ip-franchising':
+    'https://res.cloudinary.com/dhgk61npp/image/upload/v1795962807/rma-site/defaults/ip-franchising.webp',
+  'foreign-investment':
+    'https://res.cloudinary.com/dhgk61npp/image/upload/v1795962806/rma-site/defaults/foreign-investment.webp',
+  'legal-advisory-governance':
+    'https://res.cloudinary.com/dhgk61npp/image/upload/v1795962809/rma-site/defaults/legal-advisory-governance.webp',
+  'site-logo':
+    'https://res.cloudinary.com/dhgk61npp/image/upload/v1795962811/rma-site/defaults/logo-gold-emblem.png',
+};
+
+export function isAllowedImageOverrideUrl(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  if (value.length === 0 || value.length > MAX_OVERRIDE_URL_LENGTH) return false;
+  if (!value.startsWith(CLOUDINARY_HTTPS_PREFIX)) return false;
+  try {
+    new URL(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function resolveImageSrc(
+  overrides: SiteImageOverrides | undefined | null,
+  key: string,
+  fallback: string
+): string {
+  const raw = overrides?.[key];
+  if (typeof raw !== 'string') return fallback;
+  const trimmed = raw.trim();
+  return isAllowedImageOverrideUrl(trimmed) ? trimmed : fallback;
+}
 
 export function isSiteImageSlug(slug: string): slug is SiteImageSlug {
   return Object.prototype.hasOwnProperty.call(SITE_IMAGES, slug);
