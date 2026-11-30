@@ -5,6 +5,30 @@ import { assertCapability } from '@/server/permissions/rbac';
 import { appendAuditLog, getSiteSettings, updateSiteSettings } from '@/server/db/dal';
 import { SiteSettings } from '@/server/types';
 import { revalidateSiteRoutes } from '@/server/utils/revalidate';
+import { isAllowedImageOverrideUrl, SITE_IMAGE_KEYS } from '@/lib/site-images';
+
+const ALLOWED_IMAGE_KEY_SET = new Set<string>(SITE_IMAGE_KEYS);
+
+const SiteImagesSchema = z
+  .record(z.string(), z.string().trim().max(500))
+  .superRefine((map, ctx) => {
+    for (const [key, val] of Object.entries(map)) {
+      if (!ALLOWED_IMAGE_KEY_SET.has(key)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [key],
+          message: `Unknown image slot key: ${key}`,
+        });
+      }
+      if (val !== '' && !isAllowedImageOverrideUrl(val)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [key],
+          message: 'Image URL must start with https://res.cloudinary.com/ or be empty.',
+        });
+      }
+    }
+  });
 
 const StatCardSchema = z.object({
   target: z.number().min(0).max(1000000),
@@ -228,6 +252,8 @@ const UpdateSiteSettingsSchema = z
     applePayEnabled: z.boolean().optional(),
     paymentNoticeAr: z.string().trim().max(500).optional(),
     paymentNoticeEn: z.string().trim().max(500).optional(),
+
+    siteImages: SiteImagesSchema.optional(),
   })
   .strict();
 

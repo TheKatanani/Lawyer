@@ -1,7 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { Phone, MessageSquare, Shield, Scale, MapPin, Mail, Globe } from 'lucide-react';
+import { SiteLogo } from '@/components/SiteLogo';
 interface FooterProps {
   locale: string;
   settings?: {
@@ -39,10 +39,8 @@ export function Footer({ locale, settings }: FooterProps) {
           <div className="space-y-4 lg:col-span-1">
             <div className="flex items-center gap-3">
               <div className="relative w-11 h-11 flex-shrink-0">
-                <Image
-                  src="/logo-gold-emblem.png"
+                <SiteLogo
                   alt={isAr ? 'شعار شركة رياض محمد الزهراني للمحاماة' : 'Riyadh Alzahrani Law Firm Emblem'}
-                  fill
                   className="object-contain"
                 />
               </div>

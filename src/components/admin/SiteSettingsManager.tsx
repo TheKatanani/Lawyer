@@ -30,6 +30,7 @@ import {
   SectionsAndLegalTab,
   StatsAndMethodologyTab,
 } from './SiteSettingsExtraTabs';
+import { SiteImagesFields } from './SiteImagesFields';
 
 export function SiteSettingsManager() {
   const [settings, setSettings] = useState<SiteSettings | null>(null);
@@ -38,7 +39,7 @@ export function SiteSettingsManager() {
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<
-    'brand' | 'contact' | 'seo' | 'homepage' | 'editorial' | 'aboutPage' | 'sections' | 'payment'
+    'brand' | 'contact' | 'seo' | 'homepage' | 'editorial' | 'aboutPage' | 'sections' | 'images' | 'payment'
   >('brand');
   const [uploadingTarget, setUploadingTarget] = useState<'favicon' | 'og' | null>(null);
 
@@ -68,6 +69,59 @@ export function SiteSettingsManager() {
     loadSettings();
   }, []);
 
+  const uploadImageFile = async (
+    file: File,
+    altLabel: string | { ar: string; en: string }
+  ): Promise<string> => {
+    // 1. Get secure signature from server
+    const signRes = await fetch('/api/admin/media/sign', { method: 'POST' });
+    if (!signRes.ok) {
+      const err = await signRes.json();
+      throw new Error(err.error || 'فشل توليد توقيع تشفير Cloudinary');
+    }
+    const signData = await signRes.json();
+
+    // 2. Direct upload to Cloudinary CDN
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('api_key', signData.apiKey);
+    formData.append('timestamp', signData.timestamp.toString());
+    formData.append('signature', signData.signature);
+    formData.append('folder', signData.folder);
+
+    const cloudinaryRes = await fetch(
+      `https://api.cloudinary.com/v1_1/${signData.cloudName}/auto/upload`,
+      { method: 'POST', body: formData }
+    );
+
+    if (!cloudinaryRes.ok) {
+      const cErr = await cloudinaryRes.json();
+      throw new Error(cErr.error?.message || 'فشل رفع الملف إلى خوادم Cloudinary');
+    }
+
+    const cData = await cloudinaryRes.json();
+    const secureUrl: string = cData.secure_url;
+
+    // 3. Register asset into Media Library
+    const altText =
+      typeof altLabel === 'string' ? { ar: altLabel, en: altLabel } : altLabel;
+    await fetch('/api/admin/media', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        publicId: cData.public_id,
+        secureUrl,
+        format: cData.format,
+        width: cData.width,
+        height: cData.height,
+        bytes: cData.bytes,
+        altText,
+      }),
+    });
+
+    return secureUrl;
+  };
+
   const handleDirectUpload = async (e: React.ChangeEvent<HTMLInputElement>, target: 'favicon' | 'og') => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -77,51 +131,9 @@ export function SiteSettingsManager() {
     setSuccessMsg(null);
 
     try {
-      // 1. Get secure signature from server
-      const signRes = await fetch('/api/admin/media/sign', { method: 'POST' });
-      if (!signRes.ok) {
-        const err = await signRes.json();
-        throw new Error(err.error || 'فشل توليد توقيع تشفير Cloudinary');
-      }
-      const signData = await signRes.json();
-
-      // 2. Direct upload to Cloudinary CDN
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('api_key', signData.apiKey);
-      formData.append('timestamp', signData.timestamp.toString());
-      formData.append('signature', signData.signature);
-      formData.append('folder', signData.folder);
-
-      const cloudinaryRes = await fetch(
-        `https://api.cloudinary.com/v1_1/${signData.cloudName}/auto/upload`,
-        { method: 'POST', body: formData }
-      );
-
-      if (!cloudinaryRes.ok) {
-        const cErr = await cloudinaryRes.json();
-        throw new Error(cErr.error?.message || 'فشل رفع الملف إلى خوادم Cloudinary');
-      }
-
-      const cData = await cloudinaryRes.json();
-      const secureUrl = cData.secure_url;
-
-      // 3. Register asset into Media Library
-      await fetch('/api/admin/media', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          publicId: cData.public_id,
-          secureUrl,
-          format: cData.format,
-          width: cData.width,
-          height: cData.height,
-          bytes: cData.bytes,
-          altText: {
-            ar: target === 'favicon' ? 'أيقونة الموقع الرسمية' : 'صورة المشاركة الاجتماعية الرسمية',
-            en: target === 'favicon' ? 'Official Site Favicon' : 'Official OpenGraph Social Cover',
-          },
-        }),
+      const secureUrl = await uploadImageFile(file, {
+        ar: target === 'favicon' ? 'أيقونة الموقع الرسمية' : 'صورة المشاركة الاجتماعية الرسمية',
+        en: target === 'favicon' ? 'Official Site Favicon' : 'Official OpenGraph Social Cover',
       });
 
       // 4. Update state directly
@@ -321,6 +333,19 @@ export function SiteSettingsManager() {
         >
           <FileText className="w-4 h-4" />
           <span>الترويسات والصفحات النظامية</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('images')}
+          className={`flex items-center gap-2 px-4 py-3 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+            activeTab === 'images'
+              ? 'border-gold text-gold-ink bg-surface'
+              : 'border-transparent text-muted hover:text-ink'
+          }`}
+        >
+          <LucideImage className="w-4 h-4" />
+          <span>صور الموقع والشعار</span>
         </button>
 
         <button
@@ -993,6 +1018,15 @@ export function SiteSettingsManager() {
         {/* TAB: SECTION HEADERS & LEGAL DOCUMENTS */}
         {activeTab === 'sections' && (
           <SectionsAndLegalTab settings={settings} setSettings={setSettings} />
+        )}
+
+        {/* TAB: SITE IMAGES & EMBLEM */}
+        {activeTab === 'images' && (
+          <SiteImagesFields
+            settings={settings}
+            setSettings={setSettings}
+            uploadImageFile={uploadImageFile}
+          />
         )}
 
         {/* TAB 6: PAYMENT GATEWAY (MOYASAR) */}

@@ -6,6 +6,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { routing, type Locale } from '@/i18n/routing';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
+import { SiteImagesProvider } from '@/components/SiteImagesProvider';
 import { getSiteSettings } from '@/server/db/dal';
 
 export const dynamic = 'force-dynamic';
@@ -110,11 +111,13 @@ export default async function LocaleLayout({
         </a>
 
         <NextIntlClientProvider locale={locale} messages={messages}>
-          <Header locale={locale} messages={headerMessages} />
-          <main id="main-content" className="flex-1 focus:outline-none">
-            {children}
-          </main>
-          <Footer locale={locale} settings={footerSettings} />
+          <SiteImagesProvider overrides={settings.siteImages}>
+            <Header locale={locale} messages={headerMessages} />
+            <main id="main-content" className="flex-1 focus:outline-none">
+              {children}
+            </main>
+            <Footer locale={locale} settings={footerSettings} />
+          </SiteImagesProvider>
         </NextIntlClientProvider>
 
         <script

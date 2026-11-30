@@ -536,6 +536,9 @@ export interface SiteSettings {
   applePayEnabled: boolean;
   paymentNoticeAr?: string;
   paymentNoticeEn?: string;
+
+  // Editable site image & emblem Cloudinary overrides
+  siteImages?: Record<string, string>;
 }
 
 export interface OutboxJob {

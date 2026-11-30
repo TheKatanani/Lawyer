@@ -2,9 +2,9 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import { Menu, X, Globe, ArrowUpRight } from 'lucide-react';
+import { SiteLogo } from '@/components/SiteLogo';
 
 interface HeaderProps {
   locale: string;
@@ -72,10 +72,8 @@ export function Header({ locale, messages }: HeaderProps) {
             className="flex items-center gap-2.5 xl:gap-3 group shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
           >
             <div className="relative w-10 h-10 xl:w-11 xl:h-11 flex-shrink-0 transition-transform duration-300 group-hover:scale-105">
-              <Image
-                src="/logo-gold-emblem.png"
+              <SiteLogo
                 alt={messages.brandShort || 'RMA Legal'}
-                fill
                 className="object-contain"
                 priority
               />
