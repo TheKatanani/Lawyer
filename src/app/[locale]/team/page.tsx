@@ -1,4 +1,5 @@
 import React from 'react';
+import { TeamPortrait } from '@/components/TeamPortrait';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
@@ -78,9 +79,7 @@ export default async function TeamPage({
                 className="group block p-8 bg-surface rounded-sm border border-border/80 hover:border-gold/70 shadow-xs hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 h-full"
               >
                 <div className="space-y-4">
-                  <div className="w-16 h-16 rounded-full bg-signature text-on-dark flex items-center justify-center font-heading-ar font-bold text-2xl border border-gold/40 group-hover:border-gold group-hover:scale-105 transition-all duration-300">
-                    {member.metadata?.fullName?.charAt(0) || 'م'}
-                  </div>
+                  <TeamPortrait source={member.metadata?.portraitAssetId} name={member.metadata?.fullName || member.title} />
                   <div>
                     <h2 className="font-heading-ar font-bold text-ink text-2xl group-hover:text-gold-ink transition-colors">
                       {member.metadata?.fullName || member.title}
