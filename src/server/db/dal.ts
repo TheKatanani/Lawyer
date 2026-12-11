@@ -1,4 +1,5 @@
 import 'server-only';
+import { FieldPath } from 'firebase-admin/firestore';
 import { COLLECTIONS, SITE_SETTINGS_DOC_ID, getDb } from './firestore';
 import {
   AdminUser,
@@ -381,6 +382,32 @@ export async function saveArticleDoc(doc: ArticleDocument): Promise<void> {
 
 export async function deleteArticleDoc(id: string): Promise<void> {
   await getDb().collection(COLLECTIONS.articles).doc(id).delete();
+}
+
+/** Change only image values on existing active revisions, without republishing copy. */
+export async function updateContentImage(
+  kind: 'article' | 'teamMember', id: string, imageUrl: string
+): Promise<void> {
+  const db = getDb();
+  const collection = kind === 'article' ? COLLECTIONS.articles : COLLECTIONS.teamMembers;
+  const field = kind === 'article' ? 'coverAssetId' : 'portraitAssetId';
+  const ref = db.collection(collection).doc(id);
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const doc = snap.data() as ArticleDocument | TeamMemberDocument | undefined;
+    if (!doc) throw new Error('Content not found.');
+    const ids = new Set<string>();
+    for (const locale of ['ar', 'en'] as const) {
+      const pointer = doc.locales[locale];
+      for (const id of [pointer?.publishedRevisionId, pointer?.draftRevisionId, pointer?.approvedRevisionId]) {
+        if (id && doc.revisions[id]) ids.add(id);
+      }
+    }
+    if (!ids.size) throw new Error('No editable revision was found.');
+    for (const revisionId of ids) {
+      tx.update(ref, new FieldPath('revisions', revisionId, field), imageUrl);
+    }
+  });
 }
 
 // ---------------------------------------------------------------------------
