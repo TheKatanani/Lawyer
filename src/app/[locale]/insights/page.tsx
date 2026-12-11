@@ -1,4 +1,5 @@
 import React from 'react';
+import { ArticleCover } from '@/components/ArticleCover';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
@@ -80,6 +81,7 @@ export default async function InsightsPage({
                   href={`/${locale}/insights/${article.slug}`}
                   className="group block p-6 bg-surface rounded-sm border border-border/80 hover:border-gold/60 shadow-xs hover:shadow-md hover:-translate-y-1.5 transition-all duration-300 h-full"
                 >
+                  <ArticleCover source={article.metadata?.coverAssetId} thumbnail />
                   <div className="space-y-3">
                     <span className="inline-block px-2.5 py-1 text-[11px] font-semibold bg-canvas text-gold-ink rounded-xs border border-border/70">
                       {isAr ? 'تحليل نظامي' : 'Legal Analysis'}
