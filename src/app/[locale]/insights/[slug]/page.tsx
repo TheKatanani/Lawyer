@@ -1,4 +1,5 @@
 import React from 'react';
+import { ArticleCover } from '@/components/ArticleCover';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
@@ -84,6 +85,8 @@ export default async function ArticleDetailPage({
             </div>
           </div>
         </ScrollReveal>
+
+        <ArticleCover source={article.metadata?.coverAssetId} />
 
         {/* Lead Excerpt */}
         <ScrollReveal direction="up" delay={100}>
