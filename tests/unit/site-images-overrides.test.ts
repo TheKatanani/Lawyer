@@ -70,13 +70,19 @@ describe('site-images overrides and validation', () => {
     expect(isAllowedImageOverrideUrl(exactly500)).toBe(true);
   });
 
-  it('covers all 19 keys in SITE_IMAGE_KEYS with valid DEFAULT_CLOUDINARY_URLS entries', () => {
-    expect(SITE_IMAGE_KEYS).toHaveLength(19);
-    expect(new Set(SITE_IMAGE_KEYS).size).toBe(19);
+  it('covers all 23 keys in SITE_IMAGE_KEYS with valid DEFAULT_CLOUDINARY_URLS entries', () => {
+    expect(SITE_IMAGE_KEYS).toHaveLength(23);
+    expect(new Set(SITE_IMAGE_KEYS).size).toBe(23);
     expect(SITE_IMAGE_KEYS).toContain(SITE_LOGO_KEY);
 
+    const OPTIONAL_KEYS = ['about-strip-coffee', 'about-strip-seating', 'about-strip-corniche', 'contact-building'];
     for (const key of SITE_IMAGE_KEYS) {
       const defaultUrl = DEFAULT_CLOUDINARY_URLS[key];
+      if (OPTIONAL_KEYS.includes(key)) {
+        // Optional dashboard-only slots ship with no stock default and stay hidden.
+        expect(defaultUrl).toBe('');
+        continue;
+      }
       expect(defaultUrl).toBeTruthy();
       expect(isAllowedImageOverrideUrl(defaultUrl)).toBe(true);
     }
@@ -90,5 +96,36 @@ describe('site-images overrides and validation', () => {
     expect(DEFAULT_CLOUDINARY_URLS['bankruptcy-restructuring']).toBe(
       DEFAULT_CLOUDINARY_URLS['enforcement-debt-recovery']
     );
+  });
+});
+
+describe('optional dashboard-only image slots', () => {
+  it('registers the optional About strip and Contact building slots with no stock default', () => {
+    expect(SITE_IMAGE_KEYS).toContain('about-strip-coffee');
+    expect(SITE_IMAGE_KEYS).toContain('about-strip-seating');
+    expect(SITE_IMAGE_KEYS).toContain('contact-building');
+    expect(SITE_IMAGES['about-strip-coffee'].src).toBe('');
+    expect(SITE_IMAGES['about-strip-seating'].src).toBe('');
+    expect(SITE_IMAGES['contact-building'].src).toBe('');
+    expect(DEFAULT_CLOUDINARY_URLS['about-strip-coffee']).toBe('');
+    expect(DEFAULT_CLOUDINARY_URLS['about-strip-seating']).toBe('');
+    expect(DEFAULT_CLOUDINARY_URLS['contact-building']).toBe('');
+  });
+
+  it('stays hidden (empty src) until a valid Cloudinary override is assigned', () => {
+    expect(resolveImageSrc({}, 'about-strip-coffee', SITE_IMAGES['about-strip-coffee'].src)).toBe('');
+    expect(
+      resolveImageSrc({ 'about-strip-coffee': 'https://evil.example/x.png' }, 'about-strip-coffee', '')
+    ).toBe('');
+    const url = 'https://res.cloudinary.com/dhgk61npp/image/upload/v1/rma-site/office/x.jpg';
+    expect(resolveImageSrc({ 'about-strip-coffee': url }, 'about-strip-coffee', '')).toBe(url);
+    expect(resolveImageSrc({ 'contact-building': url }, 'contact-building', '')).toBe(url);
+  });
+
+  it('keeps bilingual alt text for the optional slots', () => {
+    for (const key of ['about-strip-coffee', 'about-strip-seating', 'about-strip-corniche', 'contact-building'] as const) {
+      expect(SITE_IMAGES[key].alt.ar.length).toBeGreaterThan(0);
+      expect(SITE_IMAGES[key].alt.en.length).toBeGreaterThan(0);
+    }
   });
 });
