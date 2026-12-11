@@ -2,6 +2,7 @@ import React from 'react';
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { ContactForm } from '@/components/forms/ContactForm';
+import { ContactBuildingImage } from '@/components/ContactBuildingImage';
 import { listPublishedProjections } from '@/server/repositories/content';
 import { SupportedLocale } from '@/server/types';
 import { Phone, MessageSquare, MapPin, ShieldCheck, Mail, Globe } from 'lucide-react';
@@ -126,6 +127,8 @@ export default async function ContactPage({
 
           {/* Direct Channels & Office Info (5 columns) */}
           <div className="lg:col-span-5 space-y-8">
+            {/* Optional office building photo (dashboard-controlled; hidden until assigned) */}
+            <ContactBuildingImage locale={isAr ? 'ar' : 'en'} />
             <ScrollReveal direction={isAr ? 'left' : 'right'} delay={250}>
               <div className="p-8 bg-surface rounded-sm border border-border/80 shadow-xs hover:border-gold/60 hover:shadow-md transition-all duration-300 space-y-6">
                 <h2 className="font-heading-ar font-bold text-ink text-xl">
