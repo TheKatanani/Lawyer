@@ -1,4 +1,5 @@
 import React from 'react';
+import { TeamPortrait } from '@/components/TeamPortrait';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
@@ -70,9 +71,7 @@ export default async function TeamMemberDetailPage({
           <div className="lg:col-span-4">
             <ScrollReveal direction={isAr ? 'left' : 'right'} delay={100}>
               <div className="p-8 bg-surface rounded-sm border border-border/80 shadow-sm hover:border-gold/60 transition-all duration-300 space-y-6">
-                <div className="w-24 h-24 rounded-full bg-signature text-on-dark flex items-center justify-center font-heading-ar font-bold text-4xl border-2 border-gold/40">
-                  {member.metadata?.fullName?.charAt(0) || 'م'}
-                </div>
+                <TeamPortrait source={member.metadata?.portraitAssetId} name={member.metadata?.fullName || member.title} detail />
                 <div className="space-y-1">
                   <h1 className="font-heading-ar font-bold text-2xl sm:text-3xl text-ink">
                     {member.metadata?.fullName || member.title}

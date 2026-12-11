@@ -206,6 +206,25 @@ export function InsightsAdminManager() {
     }
   };
 
+  const saveImageOnly = async () => {
+    if (!editArticle) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/insights/${editArticle.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'update-image', coverAssetId: form.coverAssetId }),
+      });
+      if (!res.ok) throw new Error((await res.json()).error || 'Failed to update image');
+      setEditArticle(null);
+      setSuccessMsg('تم حفظ الصورة دون تغيير المحتوى أو حالة النشر.');
+      await loadArticles();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update image');
+    } finally { setSubmitting(false); }
+  };
+
   const togglePublish = async (a: ArticleItem) => {
     setError(null);
     try {
@@ -546,6 +565,13 @@ export function InsightsAdminManager() {
                   className="w-full px-3 py-2 bg-canvas border border-border rounded text-xs text-ink focus:outline-none focus:border-gold font-mono"
                 />
               </div>
+
+              {editArticle && (
+                <button type="button" onClick={saveImageOnly} disabled={submitting}
+                  className="px-4 py-2 bg-gold-ink text-surface rounded font-semibold disabled:opacity-60">
+                  حفظ الصورة فقط
+                </button>
+              )}
 
               {isAddOpen && (
                 <div className="pt-2">

@@ -45,7 +45,11 @@ export function ImageSlot({
     <div className={`relative overflow-hidden bg-signature ${aspectClassName} ${className}`}>
       <Image
         src={src}
-        alt={altOverride ?? image.alt[locale]}
+        alt={altOverride ?? (src !== image.src && slug === 'about-library'
+          ? (locale === 'ar' ? 'أرفف الكتب ومنطقة الجلوس في المكتب' : 'Bookshelves and seating in the office')
+          : src !== image.src && slug === 'home-hero'
+            ? (locale === 'ar' ? 'إطلالة ساحلية من نافذة المكتب' : 'Coastal view from the office window')
+            : image.alt[locale])}
         fill
         priority={priority}
         sizes={sizes}

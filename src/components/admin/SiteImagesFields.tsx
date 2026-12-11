@@ -49,6 +49,10 @@ const SLOT_LABELS_AR: Record<SiteImageKey, string> = {
   'ip-franchising': 'الملكية الفكرية والامتياز التجاري',
   'foreign-investment': 'الاستثمار الأجنبي والمعاملات الدولية',
   'legal-advisory-governance': 'الاستشارات القانونية والحوكمة',
+  'about-strip-coffee': 'شريط عن الشركة: صورة القهوة والغروب (اختيارية)',
+  'about-strip-seating': 'شريط عن الشركة: صورة الكنب أمام البحر (اختيارية)',
+  'about-strip-corniche': 'شريط عن الشركة: إطلالة المكتب (اختيارية)',
+  'contact-building': 'صورة مبنى المكتب بصفحة التواصل (اختيارية)',
 };
 
 const ORDERED_SLOT_KEYS: SiteImageKey[] = [
@@ -99,8 +103,10 @@ export function SiteImagesFields({
       if (!prev) return prev;
       const nextMap = { ...(prev.siteImages ?? {}) };
       for (const key of SITE_IMAGE_KEYS) {
+        const defaultUrl = DEFAULT_CLOUDINARY_URLS[key];
+        if (!defaultUrl) continue; // optional slots stay hidden until assigned explicitly
         if (!nextMap[key] || nextMap[key].trim() === '') {
-          nextMap[key] = DEFAULT_CLOUDINARY_URLS[key];
+          nextMap[key] = defaultUrl;
         }
       }
       return { ...prev, siteImages: nextMap };
@@ -176,13 +182,19 @@ export function SiteImagesFields({
                   slot.isLogo ? 'bg-signature p-1.5' : 'bg-surface'
                 }`}
               >
-                <Image
-                  src={previewSrc}
-                  alt={slot.labelAr}
-                  fill
-                  unoptimized
-                  className={slot.isLogo ? 'object-contain' : 'object-cover'}
-                />
+                {previewSrc ? (
+                  <Image
+                    src={previewSrc}
+                    alt={slot.labelAr}
+                    fill
+                    unoptimized
+                    className={slot.isLogo ? 'object-contain' : 'object-cover'}
+                  />
+                ) : (
+                  <span className="absolute inset-0 flex items-center justify-center text-muted">
+                    <LucideImage className="w-5 h-5" />
+                  </span>
+                )}
               </div>
 
               <div className="flex-1 min-w-0 space-y-2">

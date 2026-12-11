@@ -170,6 +170,39 @@ export const SITE_IMAGES = {
       ar: 'ملف حوكمة جلدي كحلي مفتوح بفواصل عاجية وقلم حبر ذهبي ومثقل ورق نحاسي على طاولة اجتماعات من خشب الجوز',
     },
   },
+  'about-strip-coffee': {
+    src: '',
+    width: 1200,
+    height: 1500,
+    alt: {
+      en: 'Traditional Arabic coffee dallah pots in the law office majlis with a warm sunset view over the sea',
+      ar: 'دلال قهوة عربية في مجلس المكتب مع إطلالة دافئة على البحر وقت الغروب',
+    },
+  },
+  'about-strip-seating': {
+    src: '',
+    width: 1200,
+    height: 1500,
+    alt: {
+      en: 'Black leather seating in the law office reception beside a panoramic seafront window',
+      ar: 'كنب جلدي أسود في استقبال المكتب بجانب نافذة بانورامية تطل على البحر',
+    },
+  },
+  'about-strip-corniche': {
+    src: '',
+    width: 1200,
+    height: 1500,
+    alt: { en: 'Coastal view framed by green leaves from the office window', ar: 'إطلالة ساحلية من نافذة المكتب بين أوراق خضراء' },
+  },
+  'contact-building': {
+    src: '',
+    width: 1200,
+    height: 1500,
+    alt: {
+      en: 'Exterior of the law firm office building illuminated at dusk',
+      ar: 'الواجهة الخارجية لمبنى مكتب المحاماة مضاءة وقت الغسق',
+    },
+  },
 } as const satisfies Record<string, SiteImageMeta>;
 
 export type SiteImageSlug = keyof typeof SITE_IMAGES;
@@ -224,6 +257,12 @@ export const DEFAULT_CLOUDINARY_URLS: Record<SiteImageKey, string> = {
     'https://res.cloudinary.com/dhgk61npp/image/upload/v1795962809/rma-site/defaults/legal-advisory-governance.webp',
   'site-logo':
     'https://res.cloudinary.com/dhgk61npp/image/upload/v1795962811/rma-site/defaults/logo-gold-emblem.png',
+  // Optional slots: no stock default. They stay hidden until an approved
+  // Cloudinary image is assigned from the dashboard.
+  'about-strip-coffee': '',
+  'about-strip-seating': '',
+  'about-strip-corniche': '',
+  'contact-building': '',
 };
 
 export function isAllowedImageOverrideUrl(value: unknown): value is string {

@@ -1,8 +1,10 @@
+import { isAllowedImageOverrideUrl } from '@/lib/site-images';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth/session';
 import { assertCapability } from '@/server/permissions/rbac';
 import {
   appendAuditLog,
+  updateContentImage,
   deleteTeamMemberDoc,
   getTeamMemberDoc,
   saveTeamMemberDoc,
@@ -75,6 +77,22 @@ export async function PATCH(
       sortOrder,
       action,
     } = body;
+
+    if (action === 'update-image') {
+      assertCapability(user.role, 'content.publish');
+      const url = typeof portraitAssetId === 'string' ? portraitAssetId.trim() : null;
+      if (url === null || (url && !isAllowedImageOverrideUrl(url))) {
+        return NextResponse.json({ error: 'Use a valid Cloudinary image URL.' }, { status: 400 });
+      }
+      await updateContentImage('teamMember', params.id, url);
+      revalidateSiteRoutes(['/ar/team', '/en/team']);
+      await appendAuditLog({
+        actorUid: user.uid, actorEmail: user.email, action: 'CONTENT_IMAGE_UPDATED',
+        targetType: 'teamMember', targetId: params.id, details: { field: 'portraitAssetId' },
+        createdAt: new Date().toISOString(),
+      });
+      return NextResponse.json({ success: true });
+    }
 
     if (action === 'publish') {
       await publishTeamMemberPaired(params.id, user.uid);

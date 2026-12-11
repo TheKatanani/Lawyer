@@ -201,6 +201,25 @@ export function TeamAdminManager() {
     }
   };
 
+  const saveImageOnly = async () => {
+    if (!editMember) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/team/${editMember.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'update-image', portraitAssetId: form.portraitAssetId }),
+      });
+      if (!res.ok) throw new Error((await res.json()).error || 'Failed to update image');
+      setEditMember(null);
+      setSuccessMsg('تم حفظ الصورة دون تغيير المحتوى أو حالة النشر.');
+      await loadTeam();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update image');
+    } finally { setSubmitting(false); }
+  };
+
   const togglePublish = async (m: TeamMemberItem) => {
     setError(null);
     try {
@@ -606,6 +625,13 @@ export function TeamAdminManager() {
                   />
                 </div>
               </div>
+
+              {editMember && (
+                <button type="button" onClick={saveImageOnly} disabled={submitting}
+                  className="px-4 py-2 bg-gold-ink text-surface rounded font-semibold disabled:opacity-60">
+                  حفظ الصورة فقط
+                </button>
+              )}
 
               {isAddOpen && (
                 <div className="pt-2">
