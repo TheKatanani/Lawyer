@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { setRequestLocale } from 'next-intl/server';
 import { ArrowUpRight, Compass, Target } from 'lucide-react';
 import { ImageSlot } from '@/components/ImageSlot';
+import { AboutOfficeStrip } from '@/components/AboutOfficeStrip';
 import { getSiteSettings } from '@/server/db/dal';
 import {
   getLeadershipContent,
@@ -124,6 +125,9 @@ export default async function AboutPage({
             </ScrollReveal>
           </div>
         </div>
+
+        {/* Optional office photo strip (dashboard-controlled; hidden until assigned) */}
+        <AboutOfficeStrip locale={isAr ? 'ar' : 'en'} />
 
         {/* Strategic Pillars */}
         <div className="pt-8 border-t border-border space-y-8">
