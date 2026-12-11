@@ -49,7 +49,8 @@ export function ImageSlot({
           ? (locale === 'ar' ? 'أرفف الكتب ومنطقة الجلوس في المكتب' : 'Bookshelves and seating in the office')
           : src !== image.src && slug === 'home-hero'
             ? (locale === 'ar' ? 'إطلالة ساحلية من نافذة المكتب' : 'Coastal view from the office window')
-            : src !== image.src && slug === 'commercial-corporate'
+            : src !== image.src &&
+              (slug === 'commercial-corporate' || slug === 'legal-advisory-governance')
               ? ''
               : image.alt[locale])}
         fill
