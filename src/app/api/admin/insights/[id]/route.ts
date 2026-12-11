@@ -1,8 +1,10 @@
+import { isAllowedImageOverrideUrl } from '@/lib/site-images';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth/session';
 import { assertCapability } from '@/server/permissions/rbac';
 import {
   appendAuditLog,
+  updateContentImage,
   deleteArticleDoc,
   getArticleDoc,
   saveArticleDoc,
@@ -71,6 +73,22 @@ export async function PATCH(
       coverAssetId,
       action,
     } = body;
+
+    if (action === 'update-image') {
+      assertCapability(user.role, 'content.publish');
+      const url = typeof coverAssetId === 'string' ? coverAssetId.trim() : null;
+      if (url === null || (url && !isAllowedImageOverrideUrl(url))) {
+        return NextResponse.json({ error: 'Use a valid Cloudinary image URL.' }, { status: 400 });
+      }
+      await updateContentImage('article', params.id, url);
+      revalidateSiteRoutes(['/ar/insights', '/en/insights']);
+      await appendAuditLog({
+        actorUid: user.uid, actorEmail: user.email, action: 'CONTENT_IMAGE_UPDATED',
+        targetType: 'article', targetId: params.id, details: { field: 'coverAssetId' },
+        createdAt: new Date().toISOString(),
+      });
+      return NextResponse.json({ success: true });
+    }
 
     if (action === 'publish') {
       await publishArticlePaired(params.id, user.uid);
