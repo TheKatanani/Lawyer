@@ -854,7 +854,7 @@ export function ConsultationForm({
                 className="h-full px-3.5 py-3 bg-canvas border border-border rounded-sm text-xs font-mono text-ink flex items-center justify-between gap-2 hover:border-gold transition-colors focus:outline-none focus:border-gold min-w-[108px] sm:min-w-[120px]"
                 aria-haspopup="listbox"
                 aria-expanded={countryOpen}
-                aria-label="Country Calling Code"
+                aria-label={isAr ? 'رمز الاتصال الدولي' : 'Country Calling Code'}
               >
                 <span className="flex items-center gap-1.5" dir="ltr">
                   <span className="text-base leading-none select-none">{activeCountry.flag}</span>

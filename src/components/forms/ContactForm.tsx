@@ -218,7 +218,7 @@ export function ContactForm({ locale, services, messages }: ContactFormProps) {
 
       {/* Optional Email & Company Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-        <div className="space-y-1.5">
+        <div className={audience === 'individual' ? 'space-y-1.5 sm:col-span-2' : 'space-y-1.5'}>
           <label htmlFor="contact-email" className="block text-xs font-semibold text-ink">
             {messages.emailLabel}
           </label>
