@@ -2,6 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionUser } from '@/server/auth/session';
+import { hasCapability } from '@/server/permissions/rbac';
 import {
   listArticleDocs,
   listAuditLogs,
@@ -32,7 +33,7 @@ export default async function AdminOverviewPage() {
           listArticleDocs(),
           listConsultations(),
           listInquiriesDocs(),
-          listAuditLogs(5),
+          hasCapability(user.role, 'audit.read') ? listAuditLogs(5) : [],
         ])
       : [[], [], [], [], [], []];
 
@@ -186,6 +187,7 @@ export default async function AdminOverviewPage() {
 
       {/* Quick Action Navigation */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        {hasCapability(user.role, 'inquiries.read') && (
         <Link
           href="/admin/consultations"
           className="p-6 bg-surface rounded-sm border border-gold/40 hover:border-gold transition-all shadow-xs flex flex-col justify-between group"
@@ -206,7 +208,9 @@ export default async function AdminOverviewPage() {
             <ArrowUpRight className="w-4 h-4" />
           </div>
         </Link>
+        )}
 
+        {hasCapability(user.role, 'inquiries.read') && (
         <Link
           href="/admin/inquiries"
           className="p-6 bg-surface rounded-sm border border-border hover:border-gold/60 transition-all shadow-xs flex flex-col justify-between group"
@@ -227,7 +231,9 @@ export default async function AdminOverviewPage() {
             <ArrowUpRight className="w-4 h-4" />
           </div>
         </Link>
+        )}
 
+        {hasCapability(user.role, 'content.edit') && (
         <Link
           href="/admin/services"
           className="p-6 bg-surface rounded-sm border border-border hover:border-gold/60 transition-all shadow-xs flex flex-col justify-between group"
@@ -248,7 +254,9 @@ export default async function AdminOverviewPage() {
             <ArrowUpRight className="w-4 h-4" />
           </div>
         </Link>
+        )}
 
+        {hasCapability(user.role, 'audit.read') && (
         <Link
           href="/admin/audit"
           className="p-6 bg-surface rounded-sm border border-border hover:border-gold/60 transition-all shadow-xs flex flex-col justify-between group"
@@ -269,9 +277,11 @@ export default async function AdminOverviewPage() {
             <ArrowUpRight className="w-4 h-4" />
           </div>
         </Link>
+        )}
       </div>
 
       {/* Recent Audit Activities */}
+      {hasCapability(user.role, 'audit.read') && (
       <div className="p-6 bg-surface rounded-sm border border-border shadow-xs space-y-4">
         <h2 className="font-heading-ar font-bold text-lg text-ink">
           آخر العمليات المسجلة (Recent Audit Logs)
@@ -292,6 +302,7 @@ export default async function AdminOverviewPage() {
           ))}
         </div>
       </div>
+      )}
     </div>
   );
 }

@@ -64,7 +64,7 @@ export function JourneySection({ messages }: JourneySectionProps) {
                     <div className="w-11 h-11 rounded-sm bg-surface border border-border group-hover:border-gold/60 group-hover:scale-110 group-hover:shadow-xs transition-all duration-300 flex items-center justify-center">
                       {step.icon}
                     </div>
-                    <span className="font-mono text-xs font-bold text-muted/60 group-hover:text-gold-ink transition-colors duration-300 px-2 py-1 bg-surface border border-border/60 rounded">
+                    <span className="font-mono text-xs font-bold text-muted group-hover:text-gold-ink transition-colors duration-300 px-2 py-1 bg-surface border border-border/60 rounded">
                       {step.num}
                     </span>
                   </div>

@@ -52,7 +52,7 @@ export function Footer({ locale, settings }: FooterProps) {
               {footerDesc}
             </p>
             {settings?.licenseNote && (
-              <div className="flex items-center gap-2 text-xs text-gold font-medium pt-2">
+              <div className="flex items-center gap-2 text-xs text-on-dark font-medium pt-2">
                 <Scale className="w-4 h-4 text-gold flex-shrink-0" />
                 <span>{settings.licenseNote}</span>
               </div>
@@ -145,11 +145,11 @@ export function Footer({ locale, settings }: FooterProps) {
                   : 'All submissions are governed under the Saudi Personal Data Protection Law (PDPL).')}
             </p>
             <div className="pt-2 flex flex-wrap gap-4 text-xs font-medium">
-              <Link href={`/${locale}/privacy`} className="text-gold hover:underline">
+              <Link href={`/${locale}/privacy`} className="text-on-dark underline hover:text-white">
                 {isAr ? 'سياسة الخصوصية' : 'Privacy Notice'}
               </Link>
               <span className="text-on-dark/30">|</span>
-              <Link href={`/${locale}/terms`} className="text-gold hover:underline">
+              <Link href={`/${locale}/terms`} className="text-on-dark underline hover:text-white">
                 {isAr ? 'الشروط والأحكام' : 'Terms of Use'}
               </Link>
             </div>

@@ -335,7 +335,7 @@ export function ContactForm({ locale, services, messages }: ContactFormProps) {
       </button>
 
       {/* Mandatory Regulatory Disclaimer */}
-      <div className="pt-4 border-t border-border/70 text-[11px] text-muted/80 leading-relaxed text-center">
+      <div className="pt-4 border-t border-border/70 text-[11px] text-muted leading-relaxed text-center">
         {messages.disclaimer}
       </div>
     </form>

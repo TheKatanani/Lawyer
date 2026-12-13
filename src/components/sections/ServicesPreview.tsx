@@ -154,7 +154,7 @@ export function ServicesPreview({
                     {/* Number, Icon, Title & Audience Badges */}
                     <div className="md:col-span-4 space-y-2">
                       <div className="flex items-center gap-2.5">
-                        <span className="font-heading-ar font-bold text-gold text-base transition-transform duration-300 group-hover:scale-110">
+                        <span className="font-heading-ar font-bold text-gold-ink text-base transition-transform duration-300 group-hover:scale-110">
                           {itemNumber}
                         </span>
                         <div className="p-1.5 bg-canvas rounded-xs border border-border/70 group-hover:border-gold group-hover:bg-surface transition-all duration-300">

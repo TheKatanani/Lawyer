@@ -392,6 +392,12 @@ export function ServicesAdminManager({ initialServices, canPublish, actorUid }: 
 
             {/* Modal Body Form */}
             <form onSubmit={handleSave} className="p-6 space-y-4 overflow-y-auto flex-1 text-xs">
+              {message && message.type === 'danger' && (
+                <div className="p-3 rounded-sm border bg-danger/10 border-danger/30 text-danger flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                  <span>{message.text}</span>
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <label className="font-bold text-ink block">اسم الخدمة (بالعربية) *</label>

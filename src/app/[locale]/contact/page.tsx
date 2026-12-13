@@ -195,7 +195,7 @@ export default async function ContactPage({
 
             {/* Privacy & PDPL Notice Box */}
             <div className="p-8 bg-signature text-on-dark rounded-sm border border-gold/30 shadow-xs space-y-4">
-              <div className="flex items-center gap-2 text-gold font-heading-ar font-bold text-lg">
+              <div className="flex items-center gap-2 text-on-dark font-heading-ar font-bold text-lg">
                 <ShieldCheck className="w-5 h-5" />
                 <h3>{isAr ? 'حماية البيانات الشخصية' : 'PDPL Data Safeguards'}</h3>
               </div>
