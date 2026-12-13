@@ -123,13 +123,15 @@ export default async function AdminOverviewPage() {
               </p>
             </div>
           </div>
-          <Link
-            href="/admin/media"
-            className="text-xs font-semibold text-gold-ink hover:underline flex items-center gap-1"
-          >
-            <span>المكتبة</span>
-            <ArrowUpRight className="w-3.5 h-3.5" />
-          </Link>
+          {hasCapability(user.role, 'media.upload') && (
+            <Link
+              href="/admin/media"
+              className="text-xs font-semibold text-gold-ink hover:underline flex items-center gap-1"
+            >
+              <span>المكتبة</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </Link>
+          )}
         </div>
       </div>
 
