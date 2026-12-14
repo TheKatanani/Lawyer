@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPaymentRequestByToken } from '@/server/db/dal';
-import { buildPaymentRequestReceipt, reconcilePaidPaymentRequest } from '@/server/payments/moyasar';
+import { buildMinimalInvoiceData } from '@/server/payments/confirmation';
 import { checkRateLimit, getClientIp, logInvalidTokenProbe } from '@/server/security/rate-limit';
 
 export const dynamic = 'force-dynamic';
@@ -30,30 +30,8 @@ export async function GET(
     );
   }
 
-  await reconcilePaidPaymentRequest(pr);
-  const receipt = pr.status === 'paid' ? buildPaymentRequestReceipt(pr) : null;
-
   return NextResponse.json({
     success: true,
-    data: {
-      id: pr.id,
-      token: pr.token,
-      clientName: pr.clientName,
-      serviceCategory: pr.serviceCategory,
-      amountSar: pr.amountSar,
-      amountMinor: pr.amountMinor,
-      currency: pr.currency || receipt?.currency || 'SAR',
-      description: pr.description,
-      status: pr.status,
-      paymentMethod: pr.paymentMethod,
-      payerName: pr.payerName || receipt?.payerName || pr.clientName,
-      moyasarPaymentId: pr.moyasarPaymentId,
-      maskedCard: pr.maskedCard || receipt?.maskedCard,
-      paidAt: pr.paidAt,
-      receipt,
-      createdAt: pr.createdAt,
-      expiresAt: pr.expiresAt,
-      isExpired: pr.expiresAt ? new Date(pr.expiresAt).getTime() < Date.now() : false,
-    },
+    data: buildMinimalInvoiceData(pr),
   });
 }

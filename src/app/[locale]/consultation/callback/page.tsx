@@ -14,6 +14,7 @@ interface Props {
     status?: string;
     message?: string;
     consultation?: string;
+    rt?: string;
   };
 }
 
@@ -34,11 +35,6 @@ export default function PaymentCallbackPage({ params: { locale }, searchParams }
   noStore();
   setRequestLocale(locale);
 
-  // Moyasar sends status ('paid' | 'failed') and message ('APPROVED' or failure reason).
-  // Only treat 'message' as an error when status is explicitly failed.
-  const isFailed = searchParams.status === 'failed';
-  const errorMessage = isFailed ? (searchParams.message || '') : undefined;
-
   return (
     <div className="min-h-[70vh] py-16 px-4 bg-canvas flex items-center justify-center">
       <Suspense
@@ -50,10 +46,9 @@ export default function PaymentCallbackPage({ params: { locale }, searchParams }
       >
         <ConsultationPaymentCallback
           locale={locale}
-          paymentId={searchParams.id || ''}
-          paymentStatus={searchParams.status || ''}
+          paymentIdHint={searchParams.id || ''}
           consultationId={searchParams.consultation || ''}
-          errorMessage={errorMessage}
+          recoveryToken={searchParams.rt || ''}
           paymentsEnabled={isPaymentsEnabled()}
         />
       </Suspense>

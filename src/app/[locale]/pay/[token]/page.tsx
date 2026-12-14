@@ -3,12 +3,8 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { setRequestLocale } from 'next-intl/server';
 import { getPaymentRequestByToken, getSiteSettings } from '@/server/db/dal';
-import {
-  buildPaymentRequestReceipt,
-  getMoyasarPublishableKey,
-  isPaymentsEnabled,
-  reconcilePaidPaymentRequest,
-} from '@/server/payments/moyasar';
+import { buildMinimalInvoiceData } from '@/server/payments/confirmation';
+import { getMoyasarPublishableKey, isPaymentsEnabled } from '@/server/payments/moyasar';
 import { PaymentRequestView } from '@/components/payment/PaymentRequestView';
 
 export const dynamic = 'force-dynamic';
@@ -43,36 +39,13 @@ export default async function PaymentPage({
     notFound();
   }
 
-  await reconcilePaidPaymentRequest(pr);
-  const receipt = pr.status === 'paid' ? buildPaymentRequestReceipt(pr) : null;
-
+  const sanitizedData = buildMinimalInvoiceData(pr);
   const settings = await getSiteSettings();
   const paymentsEnabled = isPaymentsEnabled();
   const publishableKey = paymentsEnabled ? await getMoyasarPublishableKey() : '';
   const applePayEnabled = paymentsEnabled && (settings.applePayEnabled ?? false);
   const officialPhone = settings.phone || '+966 55 777 5504';
   const officialWhatsApp = settings.whatsapp || '+966 55 777 5504';
-
-  const sanitizedData = {
-    id: pr.id,
-    token: pr.token,
-    clientName: pr.clientName,
-    payerName: pr.payerName || receipt?.payerName || pr.clientName,
-    serviceCategory: pr.serviceCategory,
-    amountSar: pr.amountSar,
-    amountMinor: pr.amountMinor,
-    currency: pr.currency || receipt?.currency || 'SAR',
-    description: pr.description,
-    status: pr.status,
-    paymentMethod: pr.paymentMethod,
-    maskedCard: pr.maskedCard || receipt?.maskedCard,
-    paidAt: pr.paidAt,
-    createdAt: pr.createdAt,
-    expiresAt: pr.expiresAt,
-    isExpired: pr.expiresAt ? new Date(pr.expiresAt).getTime() < Date.now() : false,
-    moyasarPaymentId: pr.moyasarPaymentId,
-    receipt,
-  };
 
   return (
     <PaymentRequestView

@@ -257,6 +257,7 @@ export interface ConsultationHistoryEntry {
 }
 
 export type ConsultationPaymentStatus = 'unpaid' | 'paid' | 'waived' | 'refunded' | 'pending';
+export type PaymentAttemptState = 'unpaid' | 'creating' | 'pending' | 'failed' | 'paid' | 'office';
 
 export interface ConsultationRequest {
   id: string;
@@ -294,6 +295,11 @@ export interface ConsultationRequest {
   paymentStatus?: ConsultationPaymentStatus;
   paymentMethod?: 'moyasar' | 'mada' | 'creditcard' | 'applepay' | 'office_cash' | 'office_transfer' | 'waived' | 'none';
   paymentId?: string | null;
+  paymentIntentId?: string | null;
+  pendingPaymentId?: string | null;
+  lastFailedPaymentId?: string | null;
+  paymentAttemptState?: PaymentAttemptState;
+  checkoutNonce?: string | null;
   amountMinor?: number; // In Halalas (e.g. 50000 = 500 SAR)
   currency?: string;
   paidAt?: string | null;

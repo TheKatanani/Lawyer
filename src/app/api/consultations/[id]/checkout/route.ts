@@ -1,12 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getConsultationById, getSiteSettingsOrNull, saveConsultation } from '@/server/db/dal';
+import { getConsultationById, getSiteSettingsOrNull } from '@/server/db/dal';
+import {
+  acquireConsultationCheckoutLock,
+  buildMinimalConsultationStatus,
+  finalizeConsultationCheckoutIntent,
+  releaseConsultationCheckoutLock,
+} from '@/server/payments/confirmation';
 import {
   createMoyasarPaymentIntent,
-  fetchMoyasarPaymentIntent,
-  findPaidMoyasarPaymentByMetadata,
   isPaymentsEnabled,
   PaymentVerificationError,
 } from '@/server/payments/moyasar';
+import {
+  authorizeConsultationAccess,
+  extractRecoveryTokenFromRequest,
+  isConsultationTokenBoundToRecord,
+} from '@/server/payments/recovery';
 import { checkRateLimit, getClientIp } from '@/server/security/rate-limit';
 
 export const dynamic = 'force-dynamic';
@@ -25,77 +34,86 @@ export async function POST(
   }
 
   const consultationId = params.id;
-  const [consultation, settings] = await Promise.all([
-    getConsultationById(consultationId),
-    getSiteSettingsOrNull(),
-  ]);
-  const feeMinor =
-    consultation?.amountMinor || Math.round((settings?.consultationFee || 500) * 100);
+  const rawBody = await req.json().catch(() => ({}));
 
-  if (consultation?.paymentStatus === 'paid') {
-    return NextResponse.json(
-      {
-        error: 'Consultation fee has already been paid.',
-        alreadyPaid: true,
-        paymentId: consultation.paymentId,
-      },
-      { status: 409 }
-    );
+  // Enforce ownership/scoped recovery token BEFORE reading status, checking provider, or writing anything.
+  const auth = await authorizeConsultationAccess(req, consultationId, rawBody?.recoveryToken);
+  if (!auth.authorized) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  // Also check Moyasar in case payment completed on another serverless instance
-  const existingPaid = await findPaidMoyasarPaymentByMetadata(
-    'consultationId',
-    consultationId,
-    feeMinor,
-    false
-  );
-  if (existingPaid) {
-    return NextResponse.json(
-      {
-        error: 'Consultation fee has already been paid.',
-        alreadyPaid: true,
-        paymentId: existingPaid.id,
-      },
-      { status: 409 }
-    );
+  const existingRecord = await getConsultationById(consultationId);
+  if (!existingRecord || !isConsultationTokenBoundToRecord(auth, existingRecord)) {
+    return NextResponse.json({ error: 'Consultation record not found.' }, { status: 404 });
   }
 
   if (!isPaymentsEnabled()) {
     return NextResponse.json({ error: 'Online payments are currently disabled.' }, { status: 503 });
   }
 
-  const rawBody = await req.json().catch(() => ({}));
+  const settings = await getSiteSettingsOrNull();
+  const lock = await acquireConsultationCheckoutLock(consultationId);
+
+  if (lock.status === 'not_found') {
+    return NextResponse.json({ error: 'Consultation record not found.' }, { status: 404 });
+  }
+
+  if (lock.status === 'already_paid') {
+    return NextResponse.json(
+      {
+        error: 'Consultation fee has already been paid.',
+        alreadyPaid: true,
+        paymentId: lock.consultation.paymentId || null,
+        status: buildMinimalConsultationStatus(lock.consultation, settings),
+      },
+      { status: 409 }
+    );
+  }
+
+  if (lock.status === 'office_selected') {
+    return NextResponse.json(
+      {
+        error: 'Office payment has already been selected for this consultation.',
+        officeSelected: true,
+        status: buildMinimalConsultationStatus(lock.consultation, settings),
+      },
+      { status: 409 }
+    );
+  }
+
+  if (lock.status === 'pending') {
+    return NextResponse.json(
+      {
+        error: 'A payment attempt is already pending confirmation for this consultation.',
+        paymentPending: true,
+        paymentId: lock.paymentId,
+        status: buildMinimalConsultationStatus(lock.consultation, settings),
+      },
+      { status: 409 }
+    );
+  }
+
   const locale = rawBody?.locale === 'en' ? 'en' : 'ar';
+  const feeMinor =
+    lock.consultation.amountMinor || Math.round((settings?.consultationFee || 500) * 100);
+  const recoveryToken = extractRecoveryTokenFromRequest(req, rawBody?.recoveryToken);
+  const origin = new URL(req.url).origin;
+  const rtSuffix = recoveryToken ? `&rt=${encodeURIComponent(recoveryToken)}` : '';
+  const callbackUrl = `${origin}/${locale}/consultation/callback?consultation=${encodeURIComponent(consultationId)}${rtSuffix}`;
 
   try {
-    const existingIntentId = (consultation as any)?.paymentIntentId;
-    if (existingIntentId) {
-      const existingIntent = await fetchMoyasarPaymentIntent(existingIntentId);
-      if (existingIntent && existingIntent.status === 'created' && existingIntent.client_secret) {
-        return NextResponse.json({
-          success: true,
-          paymentIntent: {
-            id: existingIntent.id,
-            client_secret: existingIntent.client_secret,
-          },
-        });
-      }
-    }
-
-    const origin = new URL(req.url).origin;
-    const reference = consultation?.reference || String(rawBody?.reference || consultationId);
     const intent = await createMoyasarPaymentIntent({
       amountMinor: feeMinor,
-      currency: consultation?.currency || settings?.consultationCurrency || 'SAR',
-      description: `RMA Legal Consultation ${reference}`,
-      callbackUrl: `${origin}/${locale}/consultation/callback?consultation=${encodeURIComponent(consultationId)}`,
+      currency: lock.consultation.currency || settings?.consultationCurrency || 'SAR',
+      description: `RMA Legal Consultation ${lock.consultation.reference}`,
+      callbackUrl,
+      metadata: {
+        consultationId: lock.consultation.id,
+        reference: lock.consultation.reference,
+      },
     });
 
-    if (consultation) {
-      (consultation as any).paymentIntentId = intent.id;
-      await saveConsultation(consultation);
-    }
+    await finalizeConsultationCheckoutIntent(consultationId, lock.nonce, intent.id);
 
     return NextResponse.json({
       success: true,
@@ -105,11 +123,12 @@ export async function POST(
       },
     });
   } catch (err: any) {
+    await releaseConsultationCheckoutLock(consultationId, lock.nonce, lock.prevAttemptState);
     if (err instanceof PaymentVerificationError) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: err.statusCode });
     }
     return NextResponse.json(
-      { error: err.message || 'Failed to prepare payment checkout.' },
+      { error: 'Failed to prepare payment checkout.' },
       { status: 500 }
     );
   }
