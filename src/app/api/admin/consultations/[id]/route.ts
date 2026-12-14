@@ -83,7 +83,12 @@ export async function PATCH(
             { status: 400 }
           );
         }
-        if (!effectiveSchedule || effectiveSchedule.trim() === '') {
+        if (
+          !effectiveSchedule ||
+          typeof effectiveSchedule !== 'string' ||
+          effectiveSchedule.trim() === '' ||
+          Number.isNaN(Date.parse(effectiveSchedule))
+        ) {
           return NextResponse.json(
             { error: 'An agreed appointment date & time must be specified before confirming a consultation.' },
             { status: 400 }
@@ -113,7 +118,14 @@ export async function PATCH(
 
     // 3. Scheduling & Meeting details
     if (scheduledAt !== undefined) {
-      consultation.scheduledAt = scheduledAt || null;
+      if (scheduledAt === null || scheduledAt === '') {
+        consultation.scheduledAt = null;
+      } else if (typeof scheduledAt !== 'string' || Number.isNaN(Date.parse(scheduledAt))) {
+        return NextResponse.json({ error: 'Invalid appointment date/time.' }, { status: 400 });
+      } else {
+        consultation.scheduledAt = new Date(scheduledAt).toISOString();
+        consultation.appointmentTimezone = 'Asia/Riyadh';
+      }
     }
     if (meetingType !== undefined) {
       consultation.meetingType = meetingType || null;
