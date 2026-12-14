@@ -156,7 +156,7 @@ export function ServicesAdminManager({ initialServices, canPublish, actorUid }: 
         res = await fetch('/api/admin/services', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...payload, publishImmediately: true }),
+          body: JSON.stringify(payload),
         });
       }
 
@@ -164,7 +164,9 @@ export function ServicesAdminManager({ initialServices, canPublish, actorUid }: 
       if (!res.ok) throw new Error(data.error || 'فشل حفظ الخدمة');
 
       setMessage({
-        text: editingServiceId ? 'تم تحديث بيانات الخدمة بنجاح!' : 'تمت إضافة ونشر الخدمة الجديدة بنجاح!',
+        text: editingServiceId
+          ? 'تم تحديث بيانات الخدمة بنجاح!'
+          : 'تم حفظ الخدمة كمسودة بنجاح! يمكنك نشرها للعامة عند جاهزية النسختين العربية والإنجليزية.',
         type: 'success',
       });
       setIsModalOpen(false);
@@ -751,7 +753,7 @@ export function ServicesAdminManager({ initialServices, canPublish, actorUid }: 
                   className="px-5 py-2 bg-signature text-on-dark rounded text-xs font-bold hover:bg-signature/90 disabled:opacity-50 flex items-center gap-1.5"
                 >
                   {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>{editingServiceId ? 'حفظ التعديلات' : 'إضافة ونشر'}</span>
+                  <span>{editingServiceId ? 'حفظ التعديلات' : 'حفظ كمسودة'}</span>
                 </button>
               </div>
             </form>

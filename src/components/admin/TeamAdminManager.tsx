@@ -70,7 +70,7 @@ export function TeamAdminManager() {
     practiceAreasEn: '',
     portraitAssetId: '',
     sortOrder: 1,
-    publishImmediately: true,
+    publishImmediately: false,
   });
 
   const loadTeam = async () => {
@@ -95,17 +95,17 @@ export function TeamAdminManager() {
     setForm({
       fullNameAr: '',
       fullNameEn: '',
-      positionTitleAr: 'محامٍ ومستشار قانوني',
-      positionTitleEn: 'Legal Counsel & Attorney',
+      positionTitleAr: '',
+      positionTitleEn: '',
       summaryAr: '',
       summaryEn: '',
-      credentialsAr: 'ترخيص وزارة العدل, عضو الهيئة السعودية للمحامين',
-      credentialsEn: 'Licensed Advocate - Saudi MOJ, Saudi Bar Association Member',
-      practiceAreasAr: 'حوكمة الشركات, التقاضي التجاري',
-      practiceAreasEn: 'Corporate Governance, Commercial Litigation',
+      credentialsAr: '',
+      credentialsEn: '',
+      practiceAreasAr: '',
+      practiceAreasEn: '',
       portraitAssetId: '',
       sortOrder: team.length + 1,
-      publishImmediately: true,
+      publishImmediately: false,
     });
     setIsAddOpen(true);
   };

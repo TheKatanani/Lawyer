@@ -94,6 +94,10 @@ export async function POST(req: NextRequest) {
       publishImmediately = false,
     } = body;
 
+    if (publishImmediately) {
+      assertCapability(user.role, 'content.publish');
+    }
+
     if (!titleAr?.trim() || !titleEn?.trim()) {
       return NextResponse.json(
         { error: 'Bilingual titles (Arabic and English) are strictly mandatory.' },
@@ -270,6 +274,7 @@ export async function POST(req: NextRequest) {
       { status: 201 }
     );
   } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 400 });
+    const msg = err?.message || 'Service creation failed';
+    return NextResponse.json({ error: msg }, { status: msg.startsWith('Forbidden') ? 403 : 400 });
   }
 }

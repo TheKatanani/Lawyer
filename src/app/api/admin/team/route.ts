@@ -71,6 +71,10 @@ export async function POST(req: NextRequest) {
       publishImmediately = false,
     } = body;
 
+    if (publishImmediately) {
+      assertCapability(user.role, 'content.publish');
+    }
+
     if (!fullNameAr?.trim() || !fullNameEn?.trim()) {
       return NextResponse.json(
         { error: 'Bilingual full names (Arabic and English) are strictly required.' },
@@ -106,7 +110,7 @@ export async function POST(req: NextRequest) {
       title: fullNameAr.trim(),
       slug: memberId,
       fullName: fullNameAr.trim(),
-      positionTitle: positionTitleAr?.trim() || 'محامٍ ومستشار قانوني',
+      positionTitle: positionTitleAr?.trim() || '',
       summary: summaryAr?.trim() || fullNameAr.trim(),
       practiceAreas: Array.isArray(practiceAreasAr) ? practiceAreasAr.filter(Boolean) : [],
       spokenLanguages: Array.isArray(spokenLanguagesAr) ? spokenLanguagesAr.filter(Boolean) : ['العربية'],
@@ -119,7 +123,7 @@ export async function POST(req: NextRequest) {
         title: fullNameAr.trim(),
         description: summaryAr?.trim() || fullNameAr.trim(),
       },
-      approvalEvidenceRefs: ['MOJ-LICENSE-VERIFIED'],
+      approvalEvidenceRefs: [],
       createdBy: user.uid,
       createdAt: nowIso,
     };
@@ -132,7 +136,7 @@ export async function POST(req: NextRequest) {
       title: fullNameEn.trim(),
       slug: memberId,
       fullName: fullNameEn.trim(),
-      positionTitle: positionTitleEn?.trim() || 'Legal Counsel & Attorney',
+      positionTitle: positionTitleEn?.trim() || '',
       summary: summaryEn?.trim() || fullNameEn.trim(),
       practiceAreas: Array.isArray(practiceAreasEn) ? practiceAreasEn.filter(Boolean) : [],
       spokenLanguages: Array.isArray(spokenLanguagesEn)
@@ -147,7 +151,7 @@ export async function POST(req: NextRequest) {
         title: fullNameEn.trim(),
         description: summaryEn?.trim() || fullNameEn.trim(),
       },
-      approvalEvidenceRefs: ['MOJ-LICENSE-VERIFIED'],
+      approvalEvidenceRefs: [],
       createdBy: user.uid,
       createdAt: nowIso,
     };
@@ -202,6 +206,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ success: true, memberId }, { status: 201 });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 400 });
+    const msg = err?.message || 'Team creation failed';
+    return NextResponse.json({ error: msg }, { status: msg.startsWith('Forbidden') ? 403 : 400 });
   }
 }
