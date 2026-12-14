@@ -3,12 +3,14 @@
 import React from 'react';
 import Image from 'next/image';
 import {
+  isServiceImageSlot,
   resolveImageSrc,
+  resolveServiceImageAlt,
   SITE_IMAGES,
   type ImageLocale,
   type SiteImageSlug,
 } from '@/lib/site-images';
-import { useSiteImageOverrides } from './SiteImagesProvider';
+import { useServiceImageAlts, useSiteImageOverrides } from './SiteImagesProvider';
 
 interface ImageSlotProps {
   slug: SiteImageSlug;
@@ -40,18 +42,20 @@ export function ImageSlot({
   const image = SITE_IMAGES[slug];
   const overrides = useSiteImageOverrides();
   const src = resolveImageSrc(overrides, slug, image.src);
+  const serviceAlts = useServiceImageAlts();
+  const alt = isServiceImageSlot(slug)
+    ? resolveServiceImageAlt(slug, src, locale, serviceAlts)
+    : src !== image.src && slug === 'about-library'
+      ? (locale === 'ar' ? 'أرفف الكتب ومنطقة الجلوس في المكتب' : 'Bookshelves and seating in the office')
+      : src !== image.src && slug === 'home-hero'
+        ? (locale === 'ar' ? 'إطلالة ساحلية من نافذة المكتب' : 'Coastal view from the office window')
+        : image.alt[locale];
 
   return (
     <div className={`relative overflow-hidden bg-signature ${aspectClassName} ${className}`}>
       <Image
         src={src}
-        alt={altOverride ?? (src !== image.src && slug === 'about-library'
-          ? (locale === 'ar' ? 'أرفف الكتب ومنطقة الجلوس في المكتب' : 'Bookshelves and seating in the office')
-          : src !== image.src && slug === 'home-hero'
-            ? (locale === 'ar' ? 'إطلالة ساحلية من نافذة المكتب' : 'Coastal view from the office window')
-            : src !== image.src && (slug === 'commercial-corporate' || slug === 'legal-advisory-governance')
-              ? ''
-              : image.alt[locale])}
+        alt={altOverride ?? alt}
         fill
         priority={priority}
         sizes={sizes}

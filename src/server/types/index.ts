@@ -1,3 +1,5 @@
+import type { ServiceImageAlts } from '@/lib/site-images';
+
 export type SupportedLocale = 'ar' | 'en';
 export type WorkflowState = 'draft' | 'inReview' | 'approved' | 'archived';
 export type AudienceTag = 'individual' | 'business';
@@ -539,6 +541,7 @@ export interface SiteSettings {
 
   // Editable site image & emblem Cloudinary overrides
   siteImages?: Record<string, string>;
+  serviceImageAlts?: ServiceImageAlts;
 }
 
 export interface OutboxJob {

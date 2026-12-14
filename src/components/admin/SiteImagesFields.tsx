@@ -15,6 +15,8 @@ import {
   DEFAULT_CLOUDINARY_URLS,
   DEFAULT_LOGO_SRC,
   isAllowedImageOverrideUrl,
+  isServiceImageSlot,
+  type ServiceImageAlt,
   resolveImageSrc,
   SITE_IMAGE_KEYS,
   SITE_IMAGES,
@@ -93,7 +95,22 @@ export function SiteImagesFields({
       } else {
         nextMap[key] = value;
       }
-      return { ...prev, siteImages: nextMap };
+      if (!isServiceImageSlot(key)) return { ...prev, siteImages: nextMap };
+      const nextAlts = { ...(prev.serviceImageAlts ?? {}) };
+      const src = value.trim();
+      if (nextAlts[key]?.src !== src) delete nextAlts[key];
+      return { ...prev, siteImages: nextMap, serviceImageAlts: nextAlts };
+    });
+  };
+
+  const setSlotAlt = (key: SiteImageKey, entry: ServiceImageAlt | undefined) => {
+    if (!isServiceImageSlot(key)) return;
+    setSettings((prev) => {
+      if (!prev || (entry && prev.siteImages?.[key]?.trim() !== entry.src)) return prev;
+      const nextAlts = { ...(prev.serviceImageAlts ?? {}) };
+      if (entry) nextAlts[key] = entry;
+      else delete nextAlts[key];
+      return { ...prev, serviceImageAlts: nextAlts };
     });
   };
 
@@ -171,6 +188,10 @@ export function SiteImagesFields({
           const isInvalid = trimmedValue.length > 0 && !isAllowedImageOverrideUrl(trimmedValue);
           const previewSrc = resolveImageSrc(siteImages, slot.key, slot.defaultSrc);
           const isUploading = uploadingKey === slot.key;
+          const savedAlt = isServiceImageSlot(slot.key) ? settings.serviceImageAlts?.[slot.key] : undefined;
+          const alt = savedAlt?.src === trimmedValue ? savedAlt : undefined;
+          const showAlt = isServiceImageSlot(slot.key) && isAllowedImageOverrideUrl(trimmedValue)
+            && trimmedValue !== DEFAULT_CLOUDINARY_URLS[slot.key];
 
           return (
             <div
@@ -228,6 +249,41 @@ export function SiteImagesFields({
                     <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
                     <span>يجب أن يبدأ الرابط بـ https://res.cloudinary.com/ وأن لا يتجاوز 500 حرف.</span>
                   </p>
+                )}
+
+                {showAlt && (
+                  <fieldset className="space-y-2 rounded border border-border p-2 text-xs">
+                    <legend className="font-semibold">النص البديل لقارئ الشاشة</legend>
+                    <label className="block">
+                      <span>نوع الصورة البديلة</span>
+                      <select
+                        className="ms-2 max-w-full rounded border border-border bg-surface p-1"
+                        value={alt ? (alt.decorative ? 'decorative' : 'described') : ''}
+                        onChange={(e) => setSlotAlt(slot.key,
+                          e.target.value === 'decorative' ? { src: trimmedValue, decorative: true }
+                            : { src: trimmedValue, decorative: false, ar: '', en: '' })}
+                      >
+                        <option value="" disabled>اختر نوع الصورة</option>
+                        <option value="described">صورة تحتاج إلى وصف</option>
+                        <option value="decorative">صورة زخرفية (بدون وصف)</option>
+                      </select>
+                    </label>
+                    {!alt && <p>لن يستخدم قارئ الشاشة وصف الصورة الأصلية مع هذا الرابط. اختر نوع الصورة لإضافة وصف أو اعتمادها كزخرفية.</p>}
+                    {alt && !alt.decorative && (
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <label>الوصف بالعربية
+                          <input className="block w-full rounded border border-border bg-surface p-1" dir="rtl"
+                            maxLength={300} required value={alt.ar}
+                            onChange={(e) => setSlotAlt(slot.key, { ...alt, ar: e.target.value })} />
+                        </label>
+                        <label lang="en">English alt text
+                          <input className="block w-full rounded border border-border bg-surface p-1" dir="ltr"
+                            maxLength={300} required value={alt.en}
+                            onChange={(e) => setSlotAlt(slot.key, { ...alt, en: e.target.value })} />
+                        </label>
+                      </div>
+                    )}
+                  </fieldset>
                 )}
 
                 <div className="flex flex-wrap items-center gap-2">

@@ -214,6 +214,29 @@ export const SITE_IMAGE_KEYS: readonly SiteImageKey[] = [
   SITE_LOGO_KEY,
 ];
 export type SiteImageOverrides = Record<string, string>;
+export type ServiceImageAlt = { src: string } & (
+  | { decorative: true }
+  | { decorative: false; ar: string; en: string }
+);
+export type ServiceImageAlts = Partial<Record<SiteImageSlug, ServiceImageAlt>>;
+
+export function isServiceImageSlot(key: string): key is SiteImageSlug {
+  return isSiteImageSlug(key) && !key.startsWith('about-') && key !== 'home-hero' && key !== 'contact-building';
+}
+
+export function resolveServiceImageAlt(
+  key: SiteImageSlug,
+  src: string,
+  locale: ImageLocale,
+  alts?: ServiceImageAlts,
+): string {
+  const original = SITE_IMAGES[key];
+  if (src === original.src || src === DEFAULT_CLOUDINARY_URLS[key]) return original.alt[locale];
+  const entry = alts?.[key];
+  // Legacy URL-only overrides are treated as decorative, never described as stock art.
+  if (!entry || entry.src !== src || entry.decorative) return '';
+  return entry[locale] ?? '';
+}
 
 const CLOUDINARY_HTTPS_PREFIX = 'https://res.cloudinary.com/';
 const MAX_OVERRIDE_URL_LENGTH = 500;

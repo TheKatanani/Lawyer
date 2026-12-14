@@ -5,7 +5,7 @@ import { assertCapability } from '@/server/permissions/rbac';
 import { appendAuditLog, getSiteSettings, updateSiteSettings } from '@/server/db/dal';
 import { SiteSettings } from '@/server/types';
 import { revalidateSiteRoutes } from '@/server/utils/revalidate';
-import { isAllowedImageOverrideUrl, SITE_IMAGE_KEYS } from '@/lib/site-images';
+import { isAllowedImageOverrideUrl, isServiceImageSlot, SITE_IMAGE_KEYS } from '@/lib/site-images';
 
 const ALLOWED_IMAGE_KEY_SET = new Set<string>(SITE_IMAGE_KEYS);
 
@@ -29,6 +29,24 @@ const SiteImagesSchema = z
       }
     }
   });
+
+const ServiceImageAltSchema = z.discriminatedUnion('decorative', [
+  z.object({ src: z.string().refine(isAllowedImageOverrideUrl), decorative: z.literal(true) }).strict(),
+  z.object({
+    src: z.string().refine(isAllowedImageOverrideUrl),
+    decorative: z.literal(false),
+    ar: z.string().trim().min(1).max(300),
+    en: z.string().trim().min(1).max(300),
+  }).strict(),
+]);
+
+const ServiceImageAltsSchema = z.record(z.string(), ServiceImageAltSchema).superRefine((map, ctx) => {
+  for (const key of Object.keys(map)) {
+    if (!isServiceImageSlot(key)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: 'Expected a service image slot.' });
+    }
+  }
+});
 
 const StatCardSchema = z.object({
   target: z.number().min(0).max(1000000),
@@ -254,6 +272,7 @@ const UpdateSiteSettingsSchema = z
     paymentNoticeEn: z.string().trim().max(500).optional(),
 
     siteImages: SiteImagesSchema.optional(),
+    serviceImageAlts: ServiceImageAltsSchema.optional(),
   })
   .strict();
 
