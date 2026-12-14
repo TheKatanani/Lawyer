@@ -932,25 +932,22 @@ export function ConsultationForm({
           <label htmlFor="service" className="block text-xs font-semibold text-ink">
             {messages.service} <span className="text-danger">*</span>
           </label>
-          <div className="relative">
-            <select
-              id="service"
-              name="service"
-              value={selectedService}
-              onChange={(e) => setSelectedService(e.target.value)}
-              className="w-full px-4 py-3 bg-canvas border border-border rounded-sm text-sm text-ink focus:outline-none focus:border-gold appearance-none cursor-pointer"
-            >
-              <option value="general">
-                • {messages.generalService}
+          <select
+            id="service"
+            name="service"
+            value={selectedService}
+            onChange={(e) => setSelectedService(e.target.value)}
+            className="w-full px-4 py-3 bg-canvas border border-border rounded-sm text-sm text-ink focus:outline-none focus:border-gold cursor-pointer"
+          >
+            <option value="general">
+              • {messages.generalService}
+            </option>
+            {services.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.title}
               </option>
-              {services.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.title}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="w-4 h-4 text-muted absolute end-3.5 top-4 pointer-events-none" />
-          </div>
+            ))}
+          </select>
         </div>
 
         {/* 4. Optional Details Accordion */}
@@ -984,25 +981,22 @@ export function ConsultationForm({
                 <label htmlFor="lawyer" className="block text-xs font-semibold text-ink">
                   {messages.lawyer}
                 </label>
-                <div className="relative">
-                  <select
-                    id="lawyer"
-                    name="lawyer"
-                    value={selectedLawyer}
-                    onChange={(e) => setSelectedLawyer(e.target.value)}
-                    className="w-full px-4 py-2.5 bg-canvas border border-border rounded-sm text-xs text-ink focus:outline-none focus:border-gold appearance-none cursor-pointer"
-                  >
-                    <option value="no_preference">
-                      {messages.defaultLawyer}
+                <select
+                  id="lawyer"
+                  name="lawyer"
+                  value={selectedLawyer}
+                  onChange={(e) => setSelectedLawyer(e.target.value)}
+                  className="w-full px-4 py-2.5 bg-canvas border border-border rounded-sm text-xs text-ink focus:outline-none focus:border-gold cursor-pointer"
+                >
+                  <option value="no_preference">
+                    {messages.defaultLawyer}
+                  </option>
+                  {lawyers.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name} — {l.title}
                     </option>
-                    {lawyers.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.name} — {l.title}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="w-3.5 h-3.5 text-muted absolute end-3 top-3.5 pointer-events-none" />
-                </div>
+                  ))}
+                </select>
                 <span className="text-[11px] text-muted block">
                   {isAr ? 'تفضيل مبدئي يخضع لجدول التفرغ، ويتم اعتماده بعد التحقق من الفريق.' : 'Initial preference subject to lawyer availability.'}
                 </span>

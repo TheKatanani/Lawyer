@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Image from 'next/image';
-import { Shield, Lock, Mail, AlertCircle, ArrowRight } from 'lucide-react';
+import { Shield, Lock, Mail, AlertCircle, ArrowLeft } from 'lucide-react';
 import { auth } from '@/lib/firebase-client';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 
@@ -120,7 +120,7 @@ export default function AdminLoginPage() {
             className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-sm bg-ink text-on-dark text-sm font-semibold hover:bg-signature transition-colors shadow-sm disabled:opacity-60 cursor-pointer"
           >
             <span>{loading ? 'جاري التحقق...' : 'تسجيل الدخول'}</span>
-            <ArrowRight className="w-4 h-4" />
+            <ArrowLeft className="w-4 h-4" />
           </button>
         </form>
 

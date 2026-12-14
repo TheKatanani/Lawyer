@@ -46,6 +46,13 @@ describe('Consultation Request Integration Flow', () => {
   });
 
   it('creates consultation request with pending status and generates valid WhatsApp URL', async () => {
+    const futureDate = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Riyadh',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000));
+
     const req = new NextRequest('http://localhost:3000/api/consultations', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -54,7 +61,7 @@ describe('Consultation Request Integration Flow', () => {
         phone: '0557775504',
         serviceId: 'corporate-governance',
         preferredLawyerId: 'riyadh-alzahrani',
-        preferredDate: '2026-12-01',
+        preferredDate: futureDate,
         locale: 'ar',
       }),
     });

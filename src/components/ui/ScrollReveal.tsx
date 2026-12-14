@@ -20,29 +20,43 @@ export function ScrollReveal({
   duration = 700,
   distance = 28,
   className = '',
-  threshold = 0.15,
+  threshold = 0.05,
   once = true,
 }: ScrollRevealProps) {
   const [isVisible, setIsVisible] = useState(false);
   const elementRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+
     // Respect prefers-reduced-motion
-    if (typeof window !== 'undefined') {
-      const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-      if (mediaQuery.matches) {
-        setIsVisible(true);
-        return;
-      }
+    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (mediaQuery.matches) {
+      setIsVisible(true);
+      return;
     }
 
     const currentEl = elementRef.current;
     if (!currentEl) return;
 
+    const revealIfInOrAboveViewport = () => {
+      const rect = currentEl.getBoundingClientRect();
+      // Reveal if intersecting or already scrolled past above the viewport (e.g. fast End-key jump)
+      if (rect.top <= window.innerHeight * 0.98) {
+        setIsVisible(true);
+        return true;
+      }
+      return false;
+    };
+
+    if (once && revealIfInOrAboveViewport()) {
+      return;
+    }
+
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
-          if (entry.isIntersecting) {
+          if (entry.isIntersecting || (once && entry.boundingClientRect.top <= window.innerHeight)) {
             setIsVisible(true);
             if (once) {
               observer.unobserve(entry.target);
@@ -54,14 +68,30 @@ export function ScrollReveal({
       },
       {
         threshold,
-        rootMargin: '0px 0px -50px 0px',
+        rootMargin: '0px',
       }
     );
 
     observer.observe(currentEl);
 
+    let handleScroll: (() => void) | undefined;
+    if (once) {
+      handleScroll = () => {
+        if (revealIfInOrAboveViewport()) {
+          observer.unobserve(currentEl);
+          if (handleScroll) {
+            window.removeEventListener('scroll', handleScroll);
+          }
+        }
+      };
+      window.addEventListener('scroll', handleScroll, { passive: true });
+    }
+
     return () => {
-      if (currentEl) observer.unobserve(currentEl);
+      observer.unobserve(currentEl);
+      if (handleScroll) {
+        window.removeEventListener('scroll', handleScroll);
+      }
     };
   }, [threshold, once]);
 

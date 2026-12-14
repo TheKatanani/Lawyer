@@ -71,45 +71,55 @@ export default async function TeamPage({
           </div>
         </ScrollReveal>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-5xl">
-          {team.map((member, idx) => (
-            <ScrollReveal key={member.projectionId} direction="up" delay={idx * 150}>
-              <Link
-                href={`/${locale}/team/${member.slug}`}
-                className="group block p-8 bg-surface rounded-sm border border-border/80 hover:border-gold/70 shadow-xs hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 h-full"
-              >
-                <div className="space-y-4">
-                  <TeamPortrait source={member.metadata?.portraitAssetId} name={member.metadata?.fullName || member.title} />
-                  <div>
-                    <h2 className="font-heading-ar font-bold text-ink text-2xl group-hover:text-gold-ink transition-colors">
-                      {member.metadata?.fullName || member.title}
-                    </h2>
-                    <p className="text-gold-ink font-semibold text-sm mt-1">
-                      {member.metadata?.positionTitle}
-                    </p>
-                  </div>
-                  <p className="text-muted text-sm leading-relaxed">
-                    {member.summary}
-                  </p>
-
-                  {Array.isArray(member.metadata?.verifiedCredentials) && member.metadata.verifiedCredentials.length > 0 && (
-                    <div className="pt-4 border-t border-border/60 flex flex-wrap gap-2">
-                      {member.metadata.verifiedCredentials.map((cred: string, cIdx: number) => (
-                        <span
-                          key={cIdx}
-                          className="inline-flex items-center gap-1.5 text-xs font-medium text-ink bg-canvas px-3 py-1 rounded-xs border border-border"
-                        >
-                          <Scale className="w-3.5 h-3.5 text-gold-ink" />
-                          <span>{cred}</span>
-                        </span>
-                      ))}
+        {team.length === 0 ? (
+          <div className="p-8 bg-surface rounded-sm border border-border/80 text-center text-sm text-muted max-w-2xl">
+            {isAr ? 'سيتم تحديث ملفات فريق العمل قريباً.' : 'Team profiles will be published soon.'}
+          </div>
+        ) : (
+          <div
+            className={`grid grid-cols-1 gap-8 ${
+              team.length === 1 ? 'max-w-2xl' : 'md:grid-cols-2 max-w-5xl'
+            }`}
+          >
+            {team.map((member, idx) => (
+              <ScrollReveal key={member.projectionId} direction="up" delay={Math.min(idx * 120, 240)}>
+                <Link
+                  href={`/${locale}/team/${member.slug}`}
+                  className="group block p-8 bg-surface rounded-sm border border-border/80 hover:border-gold/70 shadow-xs hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 h-full"
+                >
+                  <div className="space-y-4">
+                    <TeamPortrait source={member.metadata?.portraitAssetId} name={member.metadata?.fullName || member.title} />
+                    <div>
+                      <h2 className="font-heading-ar font-bold text-ink text-2xl group-hover:text-gold-ink transition-colors">
+                        {member.metadata?.fullName || member.title}
+                      </h2>
+                      <p className="text-gold-ink font-semibold text-sm mt-1">
+                        {member.metadata?.positionTitle}
+                      </p>
                     </div>
-                  )}
-                </div>
-              </Link>
-            </ScrollReveal>
-          ))}
-        </div>
+                    <p className="text-muted text-sm leading-relaxed">
+                      {member.summary}
+                    </p>
+
+                    {Array.isArray(member.metadata?.verifiedCredentials) && member.metadata.verifiedCredentials.length > 0 && (
+                      <div className="pt-4 border-t border-border/60 flex flex-wrap gap-2">
+                        {member.metadata.verifiedCredentials.map((cred: string, cIdx: number) => (
+                          <span
+                            key={cIdx}
+                            className="inline-flex items-center gap-1.5 text-xs font-medium text-ink bg-canvas px-3 py-1 rounded-xs border border-border"
+                          >
+                            <Scale className="w-3.5 h-3.5 text-gold-ink" />
+                            <span>{cred}</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </Link>
+              </ScrollReveal>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

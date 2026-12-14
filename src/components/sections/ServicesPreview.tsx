@@ -121,7 +121,7 @@ export function ServicesPreview({
               <ScrollReveal
                 key={service.projectionId}
                 direction="up"
-                delay={idx * 80}
+                delay={Math.min(idx * 60, 240)}
               >
                 <Link
                   href={`/${locale}/services/${service.slug}`}

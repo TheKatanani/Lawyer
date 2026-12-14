@@ -40,7 +40,7 @@ export default async function AdminLayout({
       <body className="min-h-screen bg-canvas text-ink flex flex-col md:flex-row antialiased">
         {/* Sidebar for Authenticated Users */}
         {user && (
-          <aside className="w-full md:w-64 bg-signature text-on-dark flex-shrink-0 flex flex-col justify-between p-4 border-r border-gold/20">
+          <aside className="w-full md:w-64 bg-signature text-on-dark flex-shrink-0 flex flex-col justify-between p-4 border-e border-gold/20">
             <div className="space-y-6">
               {/* Header Brand */}
               <div className="px-3 py-2 border-b border-on-dark/10 pb-4">
