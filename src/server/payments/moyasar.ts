@@ -119,11 +119,13 @@ export async function fetchMoyasarPayment(paymentId: string): Promise<MoyasarPay
   });
 
   if (!response.ok) {
-    const errorBody = await response.text().catch(() => '');
+    const isServerOrRateError = response.status >= 500 || response.status === 429;
     throw new PaymentVerificationError(
-      'PAYMENT_VERIFICATION_FAILED',
-      `Failed to verify payment with Moyasar (status: ${response.status}). ${errorBody}`,
-      502
+      response.status === 404 ? 'PAYMENT_NOT_FOUND' : 'PAYMENT_VERIFICATION_FAILED',
+      response.status === 404
+        ? 'Payment transaction was not found.'
+        : 'Unable to verify payment status with provider.',
+      isServerOrRateError ? 502 : 422
     );
   }
 
@@ -224,17 +226,54 @@ export async function applySettledPaymentToRequest(
   return { changed: !alreadyPaid, receipt: pr.receipt };
 }
 
+export interface MoyasarIntentLookupResult {
+  intent: MoyasarPaymentIntent | null;
+  transientError: boolean;
+}
+
+export type MoyasarOutcome = 'paid' | 'pending' | 'failed';
+
+export function classifyMoyasarStatus(status: string): MoyasarOutcome {
+  const normalized = (status || '').toLowerCase().trim();
+  if (normalized === 'paid' || normalized === 'captured') {
+    return 'paid';
+  }
+  if (
+    normalized === 'failed' ||
+    normalized === 'expired' ||
+    normalized === 'voided' ||
+    normalized === 'refunded'
+  ) {
+    return 'failed';
+  }
+  return 'pending';
+}
+
+export function isTransientProviderError(err: unknown): boolean {
+  if (err instanceof PaymentVerificationError) {
+    return err.statusCode >= 500 || err.code === 'PAYMENT_NOT_CONFIGURED';
+  }
+  if (err && typeof err === 'object') {
+    const name = String((err as any).name || '');
+    if (name === 'AbortError' || name === 'TimeoutError' || name === 'TypeError') {
+      return true;
+    }
+  }
+  return false;
+}
+
 export async function createMoyasarPaymentIntent(input: {
   amountMinor: number;
   currency?: string;
   description: string;
   callbackUrl: string;
+  metadata?: Record<string, string>;
 }): Promise<MoyasarPaymentIntent> {
   const secret = await getMoyasarSecretKey();
   if (!secret) {
     throw new PaymentVerificationError(
       'PAYMENT_NOT_CONFIGURED',
-      'Moyasar secret key is not configured on the server.',
+      'Online payment service is not configured on the server.',
       503
     );
   }
@@ -250,16 +289,16 @@ export async function createMoyasarPaymentIntent(input: {
       currency: (input.currency || 'SAR').toUpperCase(),
       description: input.description.slice(0, 255),
       callback_url: input.callbackUrl,
+      ...(input.metadata ? { metadata: input.metadata } : {}),
     }),
     cache: 'no-store',
     signal: AbortSignal.timeout(12000),
   });
 
   if (!response.ok) {
-    const errorBody = await response.text().catch(() => '');
     throw new PaymentVerificationError(
       'PAYMENT_INTENT_CREATE_FAILED',
-      `Failed to initialize Moyasar payment intent (status: ${response.status}). ${errorBody}`,
+      'Unable to initialize payment session.',
       502
     );
   }
@@ -268,18 +307,20 @@ export async function createMoyasarPaymentIntent(input: {
   if (!data?.id || !data?.client_secret) {
     throw new PaymentVerificationError(
       'INVALID_PROVIDER_RESPONSE',
-      'Invalid payment intent returned by Moyasar.',
+      'Invalid response received from payment provider.',
       502
     );
   }
   return data as MoyasarPaymentIntent;
 }
 
-export async function fetchMoyasarPaymentIntent(
+export async function fetchMoyasarPaymentIntentResult(
   intentId: string
-): Promise<MoyasarPaymentIntent | null> {
+): Promise<MoyasarIntentLookupResult> {
   const secret = await getMoyasarSecretKey();
-  if (!secret || !intentId) return null;
+  if (!secret || !intentId) {
+    return { intent: null, transientError: !secret };
+  }
   try {
     const response = await fetch(
       `https://api.moyasar.com/v1/payment_intents/${encodeURIComponent(intentId)}`,
@@ -292,11 +333,26 @@ export async function fetchMoyasarPaymentIntent(
         signal: AbortSignal.timeout(8000),
       }
     );
-    if (!response.ok) return null;
-    return (await response.json()) as MoyasarPaymentIntent;
+    if (!response.ok) {
+      return {
+        intent: null,
+        transientError: response.status >= 500 || response.status === 429,
+      };
+    }
+    return {
+      intent: (await response.json()) as MoyasarPaymentIntent,
+      transientError: false,
+    };
   } catch {
-    return null;
+    return { intent: null, transientError: true };
   }
+}
+
+export async function fetchMoyasarPaymentIntent(
+  intentId: string
+): Promise<MoyasarPaymentIntent | null> {
+  const res = await fetchMoyasarPaymentIntentResult(intentId);
+  return res.intent;
 }
 
 export async function findPaidMoyasarPaymentByMetadata(

@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getPaymentRequestByToken, savePaymentRequest } from '@/server/db/dal';
+import { getPaymentRequestByToken } from '@/server/db/dal';
 import {
-  buildPaymentRequestReceipt,
+  acquireInvoiceCheckoutLock,
+  buildMinimalInvoiceData,
+  finalizeInvoiceCheckoutIntent,
+  releaseInvoiceCheckoutLock,
+} from '@/server/payments/confirmation';
+import {
   createMoyasarPaymentIntent,
-  fetchMoyasarPaymentIntent,
   isPaymentsEnabled,
   PaymentVerificationError,
-  reconcilePaidPaymentRequest,
 } from '@/server/payments/moyasar';
 import { checkRateLimit, getClientIp, logInvalidTokenProbe } from '@/server/security/rate-limit';
 
@@ -37,49 +40,6 @@ export async function POST(
     );
   }
 
-  await reconcilePaidPaymentRequest(pr);
-
-  if (pr.status === 'paid') {
-    const receipt = buildPaymentRequestReceipt(pr);
-    return NextResponse.json(
-      {
-        error: 'تم سداد هذا الطلب مسبقاً ولا يمكن إنشاء عملية دفع جديدة.',
-        alreadyPaid: true,
-        data: {
-          id: pr.id,
-          token: pr.token,
-          clientName: pr.clientName,
-          serviceCategory: pr.serviceCategory,
-          amountSar: pr.amountSar,
-          amountMinor: pr.amountMinor,
-          currency: receipt.currency,
-          status: pr.status,
-          paymentMethod: pr.paymentMethod,
-          payerName: receipt.payerName,
-          moyasarPaymentId: pr.moyasarPaymentId,
-          maskedCard: receipt.maskedCard,
-          paidAt: pr.paidAt,
-          receipt,
-        },
-      },
-      { status: 409 }
-    );
-  }
-
-  if (pr.status === 'cancelled') {
-    return NextResponse.json(
-      { error: 'تم إلغاء طلب السداد ولا يمكن إتمام الدفع.' },
-      { status: 409 }
-    );
-  }
-
-  if (pr.expiresAt && new Date(pr.expiresAt).getTime() < Date.now()) {
-    return NextResponse.json(
-      { error: 'انتهت صلاحية رابط السداد.' },
-      { status: 410 }
-    );
-  }
-
   if (!isPaymentsEnabled()) {
     return NextResponse.json(
       { error: 'خدمة الدفع الإلكتروني غير مفعلة حالياً.' },
@@ -87,33 +47,62 @@ export async function POST(
     );
   }
 
+  const lock = await acquireInvoiceCheckoutLock(pr);
+
+  if (lock.status === 'already_paid') {
+    return NextResponse.json(
+      {
+        error: 'تم سداد هذا الطلب مسبقاً ولا يمكن إنشاء عملية دفع جديدة.',
+        alreadyPaid: true,
+        data: buildMinimalInvoiceData(lock.pr),
+      },
+      { status: 409 }
+    );
+  }
+
+  if (lock.status === 'cancelled') {
+    return NextResponse.json(
+      { error: 'تم إلغاء طلب السداد ولا يمكن إتمام الدفع.' },
+      { status: 409 }
+    );
+  }
+
+  if (lock.status === 'expired') {
+    return NextResponse.json(
+      { error: 'انتهت صلاحية رابط السداد.' },
+      { status: 410 }
+    );
+  }
+
+  if (lock.status === 'pending') {
+    return NextResponse.json(
+      {
+        error: 'توجد عملية دفع قيد التحقق لهذا الطلب حالياً.',
+        paymentPending: true,
+        paymentId: lock.paymentId,
+        data: buildMinimalInvoiceData(lock.pr),
+      },
+      { status: 409 }
+    );
+  }
+
   const rawBody = await req.json().catch(() => ({}));
   const locale = rawBody?.locale === 'en' ? 'en' : 'ar';
+  const origin = new URL(req.url).origin;
 
   try {
-    if (pr.paymentIntentId) {
-      const existing = await fetchMoyasarPaymentIntent(pr.paymentIntentId);
-      if (existing && existing.status === 'created' && existing.client_secret) {
-        return NextResponse.json({
-          success: true,
-          paymentIntent: {
-            id: existing.id,
-            client_secret: existing.client_secret,
-          },
-        });
-      }
-    }
-
-    const origin = new URL(req.url).origin;
     const intent = await createMoyasarPaymentIntent({
-      amountMinor: pr.amountMinor,
-      currency: pr.currency || 'SAR',
-      description: `RMA Legal - ${pr.id} - ${pr.clientName}`,
-      callbackUrl: `${origin}/${locale}/pay/${pr.token}`,
+      amountMinor: lock.pr.amountMinor,
+      currency: lock.pr.currency || 'SAR',
+      description: `RMA Legal - ${lock.pr.id} - ${lock.pr.clientName}`,
+      callbackUrl: `${origin}/${locale}/pay/${lock.pr.token}`,
+      metadata: {
+        requestId: lock.pr.id,
+        token: lock.pr.token,
+      },
     });
 
-    pr.paymentIntentId = intent.id;
-    await savePaymentRequest(pr);
+    await finalizeInvoiceCheckoutIntent(lock.pr.id, lock.nonce, intent.id);
 
     return NextResponse.json({
       success: true,
@@ -123,11 +112,12 @@ export async function POST(
       },
     });
   } catch (err: any) {
+    await releaseInvoiceCheckoutLock(lock.pr.id, lock.nonce, lock.prevState);
     if (err instanceof PaymentVerificationError) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: err.statusCode });
     }
     return NextResponse.json(
-      { error: err.message || 'تعذر تجهيز جلسة الدفع الإلكتروني.' },
+      { error: 'تعذر تجهيز جلسة الدفع الإلكتروني.' },
       { status: 500 }
     );
   }

@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Image from 'next/image';
-import Script from 'next/script';
+import { applePayOptions, MoyasarForm } from '@/components/payment/MoyasarForm';
+import { verifyInvoicePaymentServer } from '@/lib/payment-confirmation';
 import {
   CheckCircle2,
   Printer,
@@ -16,15 +17,8 @@ import {
   Lock,
   Clock,
   FileText,
+  RefreshCw,
 } from 'lucide-react';
-
-declare global {
-  interface Window {
-    Moyasar?: {
-      init(options: Record<string, unknown>): void;
-    };
-  }
-}
 
 interface PaymentRequestReceiptData {
   reference: string;
@@ -49,6 +43,8 @@ interface PaymentRequestData {
   currency?: string;
   description: string;
   status: 'unpaid' | 'paid' | 'cancelled';
+  paymentState?: 'unpaid' | 'pending' | 'failed' | 'paid';
+  pendingPaymentId?: string | null;
   paymentMethod?: string | null;
   paidAt?: string | null;
   createdAt: string;
@@ -79,176 +75,184 @@ export function PaymentRequestView({
   officialWhatsApp,
 }: PaymentRequestViewProps) {
   const isAr = locale === 'ar';
+  const hasPublishableKey =
+    typeof publishableKey === 'string' && publishableKey.trim().length > 0;
   const [data, setData] = useState<PaymentRequestData>(initialData);
-  const [scriptLoaded, setScriptLoaded] = useState(false);
-  const [moyasarMounted, setMoyasarMounted] = useState(false);
   const [verifying, setVerifying] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const formContainerRef = useRef<HTMLDivElement>(null);
+  const [paymentConfirmationPending, setPaymentConfirmationPending] = useState(
+    initialData.status !== 'paid' && initialData.paymentState === 'pending'
+  );
+  const [pendingPaymentId, setPendingPaymentId] = useState<string | null>(
+    initialData.pendingPaymentId || null
+  );
+  const [formAttemptKey, setFormAttemptKey] = useState(0);
+  const [errorMsg, setErrorMsg] = useState<string | null>(
+    initialData.status !== 'paid' && initialData.paymentState === 'failed'
+      ? isAr
+        ? 'لم تكتمل محاولة السداد السابقة. يمكنك المحاولة مرة أخرى.'
+        : 'The previous payment attempt failed. You may try again.'
+      : null
+  );
 
-  const verifyAndSettlePayment = async (paymentId: string) => {
-    setVerifying(true);
-    setErrorMsg(null);
-    try {
-      const res = await fetch(`/api/invoices/${data.token}/verify`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ paymentId }),
+  const verifyAndSettlePayment = useCallback(
+    async (paymentId?: string) => {
+      setVerifying(true);
+      setErrorMsg(null);
+      const res = await verifyInvoicePaymentServer({
+        token: data.token,
+        paymentId: paymentId || undefined,
       });
-      const json = await res.json();
-      if (res.ok && json.success) {
+
+      if (res.data) {
         setData((prev) => ({
           ...prev,
-          status: 'paid',
-          currency: json.data.currency || prev.currency || 'SAR',
-          payerName: json.data.payerName || json.data.receipt?.payerName || prev.payerName || prev.clientName,
-          paidAt: json.data.paidAt || new Date().toISOString(),
-          paymentMethod: json.data.paymentMethod || 'online',
-          moyasarPaymentId: json.data.moyasarPaymentId || paymentId,
-          maskedCard: json.data.maskedCard || json.data.receipt?.maskedCard,
-          receipt: json.data.receipt || prev.receipt,
+          ...res.data,
         }));
-        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+
+      if (res.outcome === 'paid') {
+        setPaymentConfirmationPending(false);
+        setPendingPaymentId(null);
+        setVerifying(false);
+        if (typeof window !== 'undefined') {
+          window.history.replaceState({}, document.title, window.location.pathname);
+        }
+        return;
+      }
+
+      if (res.outcome === 'pending') {
+        setPaymentConfirmationPending(true);
+        if (paymentId) setPendingPaymentId(paymentId);
+        else if (res.data?.pendingPaymentId) setPendingPaymentId(res.data.pendingPaymentId);
+        setVerifying(false);
+        return;
+      }
+
+      if (res.outcome === 'failed') {
+        setPaymentConfirmationPending(false);
+        setPendingPaymentId(null);
+        setFormAttemptKey((k) => k + 1);
+        setErrorMsg(
+          isAr
+            ? 'تعذر إتمام السداد. يمكنك مراجعة بيانات البطاقة والمحاولة مرة أخرى.'
+            : 'Payment could not be completed. Please review your details and try again.'
+        );
+        setVerifying(false);
+        if (typeof window !== 'undefined') {
+          window.history.replaceState({}, document.title, window.location.pathname);
+        }
+        return;
+      }
+
+      setVerifying(false);
+      if (res.data?.paymentState === 'pending') {
+        setPaymentConfirmationPending(true);
       } else {
-        setErrorMsg(json.error || (isAr ? 'تعذر إتمام الدفع: فشل التحقق من السداد' : 'Payment verification failed'));
+        setPaymentConfirmationPending(false);
+        setErrorMsg(
+          isAr ? 'تعذر التحقق من حالة السداد. يرجى المحاولة مجدداً.' : 'Unable to verify payment status.'
+        );
       }
-    } catch (err) {
-      console.error('[PAYMENT_VERIFY_ERROR]', err);
-      setErrorMsg(isAr ? 'تعذر إتمام الدفع: خطأ في الاتصال بالبوابة' : 'Network error during verification');
-    } finally {
-      setVerifying(false);
-      window.history.replaceState({}, document.title, window.location.pathname);
-    }
-  };
+    },
+    [data.token, isAr]
+  );
 
-  // Check URL query parameters for 3DS redirect return (e.g. ?id=xyz or ?status=paid or ?status=failed)
+  // Recover status on provider redirect return (?id=...) or persisted pending state (never trust ?status=failed as proof)
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || data.status === 'paid' || !paymentsEnabled) return;
     const url = new URL(window.location.href);
-    const paymentId = url.searchParams.get('id');
-    const statusParam = url.searchParams.get('status');
-    const messageParam = url.searchParams.get('message');
+    const paymentIdHint = url.searchParams.get('id')?.trim();
 
-    // Case 1: Payment explicitly reported as failed by gateway
-    if (statusParam === 'failed') {
-      const reason = messageParam ? `: ${messageParam}` : '';
-      setErrorMsg(isAr ? `تعذر إتمام الدفع${reason}` : `Payment could not be completed${reason}`);
-      setVerifying(false);
-      window.history.replaceState({}, document.title, window.location.pathname);
+    if (paymentIdHint) {
+      setPaymentConfirmationPending(true);
+      setPendingPaymentId(paymentIdHint);
+      void verifyAndSettlePayment(paymentIdHint);
       return;
     }
 
-    // Case 2: Payment reported as paid or has a paymentId to verify
-    if (statusParam === 'paid' || (paymentId && data.status !== 'paid' && !verifying)) {
-      if (paymentId) {
-        verifyAndSettlePayment(paymentId);
-      }
+    if (data.paymentState === 'pending') {
+      void verifyAndSettlePayment(data.pendingPaymentId || undefined);
     }
+    // Run once on mount for redirect/refresh recovery.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data.token, data.status, isAr]);
+  }, []);
 
-  // Mount Moyasar MPF form when ready
-  useEffect(() => {
-    if (
-      !paymentsEnabled ||
-      !publishableKey ||
-      data.status !== 'unpaid' ||
-      !scriptLoaded ||
-      !window.Moyasar ||
-      !formContainerRef.current ||
-      verifying
-    ) {
-      return;
-    }
+  const getPaymentOptions = () => ({
+    amount: data.amountMinor,
+    currency: data.currency || 'SAR',
+    description: `RMA Legal - ${data.id} - ${data.clientName}`,
+    language: locale,
+    fixed_width: false,
+    publishable_api_key: publishableKey,
+    callback_url: `${window.location.origin}/${locale}/pay/${data.token}`,
+    methods: applePayEnabled ? ['creditcard', 'applepay'] : ['creditcard'],
+    ...(applePayEnabled && { apple_pay: applePayOptions }),
+    use_payment_intent: true,
+    metadata: {
+      requestId: data.id,
+      token: data.token,
+    },
+    on_initiating: async function () {
+      try {
+        setErrorMsg(null);
+        const checkoutRes = await fetch(`/api/invoices/${encodeURIComponent(data.token)}/checkout`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ locale }),
+        });
+        const checkoutJson = await checkoutRes.json();
 
-    if (formContainerRef.current.children.length > 0 && moyasarMounted) {
-      return;
-    }
+        if (checkoutRes.status === 409 && checkoutJson.alreadyPaid && checkoutJson.data) {
+          setData((prev) => ({
+            ...prev,
+            ...checkoutJson.data,
+            status: 'paid',
+          }));
+          setPaymentConfirmationPending(false);
+          setErrorMsg(null);
+          return false;
+        }
 
-    try {
-      setMoyasarMounted(true);
-      formContainerRef.current.innerHTML = '';
-
-      const methods = ['creditcard'];
-      if (applePayEnabled) {
-        methods.push('applepay');
-      }
-
-      window.Moyasar.init({
-        element: formContainerRef.current,
-        amount: data.amountMinor,
-        currency: data.currency || 'SAR',
-        description: `RMA Legal - ${data.id} - ${data.clientName}`,
-        language: locale,
-        fixed_width: false,
-        publishable_api_key: publishableKey,
-        callback_url: `${window.location.origin}/${locale}/pay/${data.token}`,
-        methods,
-        use_payment_intent: true,
-        metadata: {
-          requestId: data.id,
-          token: data.token,
-          clientName: data.clientName,
-        },
-        on_initiating: async function () {
-          try {
-            const checkoutRes = await fetch(`/api/invoices/${data.token}/checkout`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ locale }),
-            });
-            const checkoutJson = await checkoutRes.json();
-
-            if (checkoutRes.status === 409 && checkoutJson.alreadyPaid && checkoutJson.data) {
-              setData((prev) => ({
-                ...prev,
-                ...checkoutJson.data,
-                status: 'paid',
-              }));
-              setErrorMsg(null);
-              return false;
-            }
-
-            if (!checkoutRes.ok || !checkoutJson.paymentIntent?.client_secret) {
-              setErrorMsg(
-                checkoutJson.error ||
-                  (isAr ? 'تعذر بدء عملية الدفع. يرجى المحاولة لاحقاً.' : 'Unable to initiate payment.')
-              );
-              return false;
-            }
-
-            return {
-              payment_intent: {
-                id: checkoutJson.paymentIntent.id,
-                client_secret: checkoutJson.paymentIntent.client_secret,
-              },
-            };
-          } catch {
-            setErrorMsg(isAr ? 'تعذر التحقق من حالة الطلب قبل الدفع.' : 'Pre-payment check failed.');
-            return false;
+        if (checkoutRes.status === 409 && checkoutJson.paymentPending) {
+          setPaymentConfirmationPending(true);
+          setPendingPaymentId(checkoutJson.paymentId || checkoutJson.data?.pendingPaymentId || null);
+          if (checkoutJson.data) {
+            setData((prev) => ({ ...prev, ...checkoutJson.data }));
           }
-        },
-        on_completed: function (payment: any) {
-          if (payment?.id) {
-            verifyAndSettlePayment(payment.id);
-          }
-        },
-        on_failed: function (error: any) {
-          console.warn('[MOYASAR_PAYMENT_FAILED]', error);
-          const errorDetail = error?.message ? `: ${error.message}` : '';
+          return false;
+        }
+
+        if (!checkoutRes.ok || !checkoutJson.paymentIntent?.client_secret) {
           setErrorMsg(
-            isAr
-              ? `تعذر إتمام الدفع${errorDetail}`
-              : `Payment could not be completed${errorDetail}`
+            checkoutJson.error ||
+              (isAr ? 'تعذر بدء عملية الدفع. يرجى المحاولة لاحقاً.' : 'Unable to initiate payment.')
           );
-        },
-      });
-    } catch (e: any) {
-      console.error('[MOYASAR_INIT_ERROR]', e);
-      setErrorMsg(isAr ? 'تعذر إتمام الدفع: فشل تهيئة نموذج السداد' : 'Failed to initialize payment form');
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paymentsEnabled, data.status, data.token, data.amountMinor, scriptLoaded, moyasarMounted, verifying, publishableKey, locale, isAr, applePayEnabled]);
+          return false;
+        }
+
+        return {
+          payment_intent: {
+            id: checkoutJson.paymentIntent.id,
+            client_secret: checkoutJson.paymentIntent.client_secret,
+          },
+        };
+      } catch {
+        setErrorMsg(isAr ? 'تعذر التحقق من حالة الطلب قبل الدفع.' : 'Pre-payment check failed.');
+        return false;
+      }
+    },
+    on_completed: async function (payment: any) {
+      if (payment?.id) {
+        setPaymentConfirmationPending(true);
+        setPendingPaymentId(payment.id);
+        void verifyAndSettlePayment(payment.id);
+      }
+    },
+    on_failed: function () {
+      setPaymentConfirmationPending(true);
+      void verifyAndSettlePayment(pendingPaymentId || undefined);
+    },
+  });
 
   const handlePrint = () => {
     window.print();
@@ -317,18 +321,6 @@ export function PaymentRequestView({
 
   return (
     <div className="min-h-screen bg-canvas py-10 sm:py-16 px-4 sm:px-6 lg:px-8 font-body-ar">
-      {/* Moyasar MPF Stylesheet & Script */}
-      {paymentsEnabled && Boolean(publishableKey) && data.status === 'unpaid' && (
-        <>
-          <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/moyasar-payment-form@2.3.1/dist/moyasar.css" />
-          <Script
-            src="https://cdn.jsdelivr.net/npm/moyasar-payment-form@2.3.1/dist/moyasar.umd.min.js"
-            strategy="lazyOnload"
-            onLoad={() => setScriptLoaded(true)}
-          />
-        </>
-      )}
-
       <div className="max-w-2xl mx-auto space-y-8">
         {/* Top Branding Header */}
         <div className="text-center space-y-3">
@@ -369,13 +361,45 @@ export function PaymentRequestView({
         )}
 
         {/* ERROR NOTICE */}
-        {errorMsg && !verifying && (
+        {errorMsg && !verifying && !paymentConfirmationPending && (
           <div className="bg-danger/10 border border-danger/20 rounded-xl p-4 flex items-start gap-3 text-danger text-sm">
             <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
             <div className="space-y-1">
               <p className="font-semibold">{isAr ? 'تعذر إتمام الدفع' : 'Payment Error'}</p>
               <p>{errorMsg}</p>
             </div>
+          </div>
+        )}
+
+        {/* PENDING UNRESOLVED CONFIRMATION PANEL */}
+        {data.status === 'unpaid' && !verifying && paymentConfirmationPending && !data.isExpired && (
+          <div className="bg-surface rounded-2xl border border-amber-300 shadow-sm p-6 sm:p-8 text-center space-y-4">
+            <div className="w-12 h-12 rounded-full bg-amber-50 text-amber-700 flex items-center justify-center mx-auto border border-amber-200">
+              <Clock className="w-6 h-6" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="font-heading-ar font-bold text-base text-ink">
+                {isAr ? 'عملية الدفع قيد التحقق' : 'Payment Confirmation Pending'}
+              </h3>
+              <p className="text-xs text-muted leading-relaxed max-w-md mx-auto">
+                {isAr
+                  ? 'لم يرد تأكيد نهائي من مزود الدفع بعد. لا تقم بإجراء دفع جديد؛ يمكنك التحقق من حالة نفس العملية عبر الزر أدناه.'
+                  : 'We have not received final confirmation from the payment provider yet. Please do not initiate a second payment; check the status of this payment below.'}
+              </p>
+              {pendingPaymentId && (
+                <p className="text-[11px] font-mono text-muted" dir="ltr">
+                  Payment ID: {pendingPaymentId}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => void verifyAndSettlePayment(pendingPaymentId || undefined)}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-sm bg-signature text-on-dark text-xs font-semibold hover:bg-signature/90 transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>{isAr ? 'التحقق من حالة الدفع' : 'Check payment status'}</span>
+            </button>
           </div>
         )}
 
@@ -593,53 +617,50 @@ export function PaymentRequestView({
             </div>
 
             {/* Moyasar Form Container Card */}
-            {paymentsEnabled && Boolean(publishableKey) ? (
-              <div className="bg-surface rounded-2xl border border-border shadow-sm p-6 sm:p-8 space-y-6">
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-heading-ar font-bold text-lg text-ink flex items-center gap-2">
-                      <CreditCard className="w-5 h-5 text-gold-ink" />
-                      <span>{isAr ? 'خيارات الدفع الإلكتروني' : 'Payment Methods'}</span>
-                    </h3>
-                    <div className="flex items-center gap-1.5 text-xs text-muted">
-                      <Lock className="w-3.5 h-3.5 text-success" />
-                      <span>
-                        {isAr ? (
-                          <>
-                            تشفير <span dir="ltr" className="inline-block font-mono">256-bit</span> آمن
-                          </>
-                        ) : (
-                          <span dir="ltr">256-bit Encrypted</span>
-                        )}
-                      </span>
+            {paymentsEnabled && hasPublishableKey ? (
+              !paymentConfirmationPending && (
+                <div className="bg-surface rounded-2xl border border-border shadow-sm p-6 sm:p-8 space-y-6">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <h3 className="font-heading-ar font-bold text-lg text-ink flex items-center gap-2">
+                        <CreditCard className="w-5 h-5 text-gold-ink" />
+                        <span>{isAr ? 'خيارات الدفع الإلكتروني' : 'Payment Methods'}</span>
+                      </h3>
+                      <div className="flex items-center gap-1.5 text-xs text-muted">
+                        <Lock className="w-3.5 h-3.5 text-success" />
+                        <span>
+                          {isAr ? (
+                            <>
+                              تشفير <span dir="ltr" className="inline-block font-mono">256-bit</span> آمن
+                            </>
+                          ) : (
+                            <span dir="ltr">256-bit Encrypted</span>
+                          )}
+                        </span>
+                      </div>
                     </div>
+                    <p className="text-xs text-muted">
+                      {isAr
+                        ? 'يتم السداد المباشر عبر بطاقات مدى السعودية، البطاقات الائتمانية (فيزا / ماستركارد)، أو Apple Pay'
+                        : 'Pay securely via Mada, Credit Cards (Visa/Mastercard), or Apple Pay'}
+                    </p>
                   </div>
-                  <p className="text-xs text-muted">
-                    {isAr
-                      ? 'يتم السداد المباشر عبر بطاقات مدى السعودية، البطاقات الائتمانية (فيزا / ماستركارد)، أو Apple Pay'
-                      : 'Pay securely via Mada, Credit Cards (Visa/Mastercard), or Apple Pay'}
-                  </p>
-                </div>
 
-                {/* The Moyasar MPF mounted container */}
-                <div
-                  ref={formContainerRef}
-                  className="mysr-form-container w-full min-h-[220px]"
-                >
-                  {!scriptLoaded && (
-                    <div className="flex items-center justify-center py-12 gap-2 text-muted text-sm">
-                      <div className="w-4 h-4 border-2 border-gold border-t-transparent rounded-full animate-spin" />
-                      <span>{isAr ? 'جاري تحميل بوابة الدفع...' : 'Loading payment gateway...'}</span>
-                    </div>
+                  {!verifying && !paymentConfirmationPending && (
+                    <MoyasarForm
+                      key={`${data.id}-${formAttemptKey}`}
+                      isAr={isAr}
+                      getOptions={getPaymentOptions}
+                    />
                   )}
-                </div>
 
-                {/* Supported payment badges footer */}
-                <div className="pt-4 border-t border-border/40 flex items-center justify-between text-xs text-muted">
-                  <span>{isAr ? 'المدفوعات الإلكترونية بواسطة ميسّر' : 'Powered by Moyasar Payments'}</span>
-                  <span className="font-mono text-[11px] text-muted/70">PCI-DSS Certified</span>
+                  {/* Supported payment badges footer */}
+                  <div className="pt-4 border-t border-border/40 flex items-center justify-between text-xs text-muted">
+                    <span>{isAr ? 'المدفوعات الإلكترونية بواسطة ميسّر' : 'Powered by Moyasar Payments'}</span>
+                    <span className="font-mono text-[11px] text-muted/70">PCI-DSS Certified</span>
+                  </div>
                 </div>
-              </div>
+              )
             ) : (
               <div className="bg-surface rounded-2xl border border-border shadow-sm p-6 sm:p-8 text-center space-y-4">
                 <div className="w-12 h-12 rounded-full bg-gold/10 text-gold-ink flex items-center justify-center mx-auto">

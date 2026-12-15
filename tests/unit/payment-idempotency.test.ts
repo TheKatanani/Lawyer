@@ -13,6 +13,7 @@ import {
 } from '@/server/db/dal';
 import { seedFirestore } from '@/server/db/seed';
 import { sealPaymentToken } from '@/server/payments/tokens';
+import { createConsultationRecoveryToken } from '@/server/payments/recovery';
 import { clearRuntimeCaches } from '@/server/security/runtime-cache';
 import { PaymentRequest } from '@/server/types';
 
@@ -212,10 +213,26 @@ describe('Moyasar Paid State, Idempotency & Persistent Receipt', () => {
       paidAt: '2026-11-27T10:05:00.000Z',
     });
 
-    const req = new NextRequest('http://localhost:3000/api/consultations/consult-paid-guard/checkout', {
+    // Unauthenticated request with only consultation ID must be rejected BEFORE checking Moyasar or revealing alreadyPaid
+    const unauthReq = new NextRequest('http://localhost:3000/api/consultations/consult-paid-guard/checkout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ locale: 'ar' }),
+    });
+    const unauthRes = await handleCheckoutConsultation(unauthReq, { params: { id: 'consult-paid-guard' } });
+    expect(unauthRes.status).toBe(401);
+
+    const recoveryToken = createConsultationRecoveryToken({
+      consultationId: 'consult-paid-guard',
+      reference: 'CR-2099-0888',
+    });
+    const req = new NextRequest('http://localhost:3000/api/consultations/consult-paid-guard/checkout', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-recovery-token': recoveryToken,
+      },
+      body: JSON.stringify({ locale: 'ar', recoveryToken }),
     });
     const res = await handleCheckoutConsultation(req, { params: { id: 'consult-paid-guard' } });
     const json = await res.json();

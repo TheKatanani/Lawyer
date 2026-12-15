@@ -1,5 +1,6 @@
 export type PaymentRequestStatus = 'unpaid' | 'paid' | 'cancelled';
 export type PaymentRequestMethod = 'mada' | 'creditcard' | 'applepay' | 'office' | null;
+export type InvoicePaymentState = 'unpaid' | 'creating' | 'pending' | 'failed' | 'paid';
 
 export interface PaymentRequestReceipt {
   reference: string;
@@ -24,8 +25,12 @@ export interface PaymentRequest {
   currency?: string;
   description: string; // Public brief (strictly non-confidential)
   status: PaymentRequestStatus;
+  paymentState?: InvoicePaymentState;
   moyasarPaymentId?: string | null;
   paymentIntentId?: string | null;
+  pendingPaymentId?: string | null;
+  lastFailedPaymentId?: string | null;
+  checkoutNonce?: string | null;
   paymentMethod?: PaymentRequestMethod;
   payerName?: string | null;
   maskedCard?: string;

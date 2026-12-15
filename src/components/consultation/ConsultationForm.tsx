@@ -1,9 +1,17 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'next/navigation';
-import Script from 'next/script';
+import { applePayOptions, MoyasarForm } from '@/components/payment/MoyasarForm';
+import {
+  clearPendingConsultation,
+  ConsultationConfirmClientResult,
+  fetchConsultationPaymentStatus,
+  loadPendingConsultation,
+  savePendingConsultation,
+  verifyConsultationPaymentServer,
+} from '@/lib/payment-confirmation';
 import {
   MessageCircle,
   Calendar,
@@ -14,7 +22,6 @@ import {
   ChevronUp,
   CheckCircle2,
   AlertCircle,
-  ExternalLink,
   Copy,
   Clock,
   ShieldCheck,
@@ -25,16 +32,9 @@ import {
   Search,
   X,
   Check,
+  RefreshCw,
 } from 'lucide-react';
 import { ScrollReveal } from '@/components/ui/ScrollReveal';
-
-declare global {
-  interface Window {
-    Moyasar?: {
-      init(options: Record<string, unknown>): void;
-    };
-  }
-}
 
 interface ServiceOption {
   id: string;
@@ -140,11 +140,11 @@ export function ConsultationForm({
   const [paymentData, setPaymentData] = useState<any>(null);
   const [consultationResult, setConsultationResult] = useState<any>(null);
   const [selectedPaymentMode, setSelectedPaymentMode] = useState<'online' | 'office'>('online');
-  const [moyasarScriptReady, setMoyasarScriptReady] = useState(false);
-  const [moyasarMounted, setMoyasarMounted] = useState(false);
   const [paymentProcessing, setPaymentProcessing] = useState(false);
+  const [paymentConfirmationPending, setPaymentConfirmationPending] = useState(false);
+  const [pendingPaymentId, setPendingPaymentId] = useState<string | null>(null);
+  const [formAttemptKey, setFormAttemptKey] = useState(0);
   const [paymentError, setPaymentError] = useState<string | null>(null);
-  const paymentElementRef = useRef<HTMLDivElement>(null);
 
   // Custom Country Code dropdown state & date input ref
   const [countryOpen, setCountryOpen] = useState(false);
@@ -362,6 +362,162 @@ export function ConsultationForm({
     }
   }, [searchParams, services, lawyers]);
 
+  const applyConfirmationOutcome = useCallback(
+    (
+      res: ConsultationConfirmClientResult,
+      activeResult: { consultationId: string; reference: string },
+      activePaymentData: { amountSar: number }
+    ) => {
+      if (res.status?.paymentId) {
+        setPendingPaymentId(res.status.paymentId);
+      }
+
+      if (res.outcome === 'paid' && res.status?.receipt) {
+        setSavedData({
+          reference: res.status.reference || activeResult.reference,
+          whatsappUrl: res.status.whatsappUrl || '',
+          paid: true,
+          paymentId: res.status.receipt.paymentId,
+          amountSar: res.status.receipt.amountSar ?? activePaymentData.amountSar,
+          method: res.status.receipt.method || 'Moyasar',
+        });
+        setPaymentConfirmationPending(false);
+        setPaymentProcessing(false);
+        setPaymentStep(false);
+        clearPendingConsultation();
+        return;
+      }
+
+      if (res.outcome === 'office' || res.outcome === 'waived') {
+        setSavedData({
+          reference: res.status?.reference || activeResult.reference,
+          whatsappUrl: res.status?.whatsappUrl || '',
+          paid: false,
+          payAtOffice: res.outcome === 'office',
+          amountSar: res.status?.amountSar ?? activePaymentData.amountSar,
+        });
+        setPaymentConfirmationPending(false);
+        setPaymentProcessing(false);
+        setPaymentStep(false);
+        clearPendingConsultation();
+        return;
+      }
+
+      if (res.outcome === 'pending') {
+        setPaymentConfirmationPending(true);
+        setPaymentProcessing(false);
+        setSelectedPaymentMode('online');
+        setPaymentError(null);
+        return;
+      }
+
+      if (res.outcome === 'failed') {
+        setPaymentConfirmationPending(false);
+        setPaymentProcessing(false);
+        setPendingPaymentId(null);
+        setFormAttemptKey((k) => k + 1);
+        setPaymentError(
+          isAr
+            ? 'تعذر إتمام عملية السداد. يمكنك مراجعة بيانات البطاقة والمحاولة مرة أخرى.'
+            : 'Payment could not be completed. Please review your card details and try again.'
+        );
+        return;
+      }
+
+      // Unexpected error / mismatch: keep blocked if server reports pending
+      setPaymentProcessing(false);
+      if (res.status?.state === 'pending') {
+        setPaymentConfirmationPending(true);
+        setSelectedPaymentMode('online');
+      } else {
+        setPaymentConfirmationPending(false);
+        setPaymentError(
+          isAr ? 'تعذر التحقق من عملية السداد. يرجى المحاولة لاحقاً.' : 'Unable to verify payment status.'
+        );
+      }
+    },
+    [isAr]
+  );
+
+  // Recover active consultation payment status after refresh or redirect return
+  useEffect(() => {
+    if (savedData || consultationResult) return;
+    const paramConsultation = searchParams.get('consultation');
+    const stored = loadPendingConsultation(paramConsultation);
+    if (!stored) return;
+
+    let cancelled = false;
+    (async () => {
+      const statusRes = await fetchConsultationPaymentStatus({
+        consultationId: stored.consultationId,
+        recoveryToken: stored.recoveryToken,
+      });
+      if (cancelled || !statusRes.ok || !statusRes.status) {
+        if (statusRes.httpStatus === 401 || statusRes.httpStatus === 403 || statusRes.httpStatus === 404) {
+          clearPendingConsultation();
+        }
+        return;
+      }
+
+      const st = statusRes.status;
+      setConsultationResult({
+        consultationId: stored.consultationId,
+        reference: st.reference || stored.reference,
+        recoveryToken: stored.recoveryToken,
+        payment: stored.paymentData,
+      });
+      setPaymentData(stored.paymentData);
+
+      if (st.state === 'paid' && st.receipt) {
+        setSavedData({
+          reference: st.reference,
+          whatsappUrl: st.whatsappUrl || '',
+          paid: true,
+          paymentId: st.receipt.paymentId,
+          amountSar: st.receipt.amountSar,
+          method: st.receipt.method,
+        });
+        setPaymentStep(false);
+        clearPendingConsultation();
+        return;
+      }
+
+      if (st.state === 'office' || st.state === 'waived') {
+        setSavedData({
+          reference: st.reference,
+          whatsappUrl: st.whatsappUrl || '',
+          paid: false,
+          payAtOffice: st.state === 'office',
+          amountSar: st.amountSar,
+        });
+        setPaymentStep(false);
+        clearPendingConsultation();
+        return;
+      }
+
+      setPaymentStep(true);
+      if (st.state === 'pending') {
+        setPaymentConfirmationPending(true);
+        setPendingPaymentId(st.paymentId || null);
+        setSelectedPaymentMode('online');
+        setPaymentError(null);
+      } else if (st.state === 'failed') {
+        setPaymentConfirmationPending(false);
+        setPendingPaymentId(null);
+        setFormAttemptKey((k) => k + 1);
+        setPaymentError(
+          isAr
+            ? 'لم تكتمل محاولة السداد السابقة. يمكنك إعادة المحاولة الآن.'
+            : 'The previous payment attempt failed. You may try again now.'
+        );
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [consultationResult, isAr, savedData, searchParams]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -413,11 +569,30 @@ export function ConsultationForm({
         data.payment &&
         data.payment.enabled &&
         data.payment.requirement !== 'disabled' &&
-        Boolean(data.payment.publishableKey)
+        typeof data.payment.publishableKey === 'string' &&
+        data.payment.publishableKey.trim().length > 0 &&
+        typeof data.recoveryToken === 'string' &&
+        data.recoveryToken.length > 0
       ) {
         setConsultationResult(data);
         setPaymentData(data.payment);
         setPaymentStep(true);
+        setPaymentConfirmationPending(false);
+        setPendingPaymentId(null);
+        setPaymentError(null);
+        savePendingConsultation({
+          consultationId: data.consultationId,
+          reference: data.reference,
+          recoveryToken: data.recoveryToken,
+          paymentData: data.payment,
+          serviceTitle: services.find((s) => s.id === selectedService)?.title,
+          preferredDate: preferredDate || undefined,
+        });
+        if (typeof window !== 'undefined') {
+          const nextUrl = new URL(window.location.href);
+          nextUrl.searchParams.set('consultation', data.consultationId);
+          window.history.replaceState({}, document.title, nextUrl.pathname + nextUrl.search);
+        }
       } else {
         const savedPayload = {
           reference: data.reference,
@@ -440,162 +615,167 @@ export function ConsultationForm({
     }
   };
 
-  // Mount Moyasar Form when in Payment Step
-  useEffect(() => {
-    if (
-      !paymentData?.enabled ||
-      !paymentData?.publishableKey ||
-      !paymentStep ||
-      !moyasarScriptReady ||
-      !window.Moyasar ||
-      !paymentElementRef.current ||
-      moyasarMounted ||
-      selectedPaymentMode !== 'online' ||
-      !consultationResult
-    ) {
-      return;
-    }
-
-    setMoyasarMounted(true);
+  const handleCheckPaymentStatus = async () => {
+    if (!consultationResult?.consultationId || !consultationResult?.recoveryToken) return;
+    setPaymentProcessing(true);
     setPaymentError(null);
+    const res = await verifyConsultationPaymentServer({
+      consultationId: consultationResult.consultationId,
+      recoveryToken: consultationResult.recoveryToken,
+      paymentId: pendingPaymentId || undefined,
+    });
+    applyConfirmationOutcome(res, consultationResult, paymentData);
+  };
 
-    try {
-      window.Moyasar.init({
-        element: paymentElementRef.current,
-        amount: paymentData.amountMinor,
-        currency: paymentData.currency || 'SAR',
-        language: locale,
-        fixed_width: false,
-        description: `RMA Legal Consultation ${consultationResult.reference}`,
-        publishable_api_key: paymentData.publishableKey,
-        callback_url: `${window.location.origin}/${locale}/consultation/callback?consultation=${consultationResult.consultationId}`,
-        use_payment_intent: true,
-        metadata: {
-          consultationId: consultationResult.consultationId,
-          reference: consultationResult.reference,
-        },
-        methods: paymentData.applePayEnabled ? ['creditcard', 'applepay'] : ['creditcard'],
-        supported_networks: ['mada', 'visa', 'mastercard'],
-        apple_pay: {
-          country: 'SA',
-          label: 'Riyadh Alzahrani Law Firm',
-          validate_merchant_url: 'https://api.moyasar.com/v1/applepay/initiate',
-        },
-        on_initiating: async () => {
-          try {
-            const checkoutRes = await fetch(
-              `/api/consultations/${consultationResult.consultationId}/checkout`,
-              {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  locale,
-                  reference: consultationResult.reference,
-                }),
-              }
-            );
-            const checkoutJson = await checkoutRes.json();
-            if (checkoutRes.status === 409 && checkoutJson.alreadyPaid) {
-              setSavedData({
-                reference: consultationResult.reference,
-                whatsappUrl: consultationResult.whatsappUrl,
-                paid: true,
-                paymentId: checkoutJson.paymentId,
-                amountSar: paymentData.amountSar,
-                method: 'Moyasar',
-              });
-              setPaymentStep(false);
-              return false;
-            }
-            if (!checkoutRes.ok || !checkoutJson.paymentIntent?.client_secret) {
-              setPaymentError(
-                checkoutJson.error ||
-                  (isAr ? 'تعذر تجهيز جلسة الدفع الإلكتروني.' : 'Failed to prepare payment session.')
-              );
-              return false;
-            }
-            return {
-              payment_intent: {
-                id: checkoutJson.paymentIntent.id,
-                client_secret: checkoutJson.paymentIntent.client_secret,
+  const getPaymentOptions = () => {
+    const rtParam = consultationResult.recoveryToken
+      ? `&rt=${encodeURIComponent(consultationResult.recoveryToken)}`
+      : '';
+    return {
+      amount: paymentData.amountMinor,
+      currency: paymentData.currency || 'SAR',
+      language: locale,
+      fixed_width: false,
+      description: `RMA Legal Consultation ${consultationResult.reference}`,
+      publishable_api_key: paymentData.publishableKey,
+      callback_url: `${window.location.origin}/${locale}/consultation/callback?consultation=${encodeURIComponent(consultationResult.consultationId)}${rtParam}`,
+      use_payment_intent: true,
+      metadata: {
+        consultationId: consultationResult.consultationId,
+        reference: consultationResult.reference,
+      },
+      methods: paymentData.applePayEnabled ? ['creditcard', 'applepay'] : ['creditcard'],
+      supported_networks: ['mada', 'visa', 'mastercard'],
+      apple_pay: applePayOptions,
+      on_initiating: async () => {
+        try {
+          setPaymentError(null);
+          const checkoutRes = await fetch(
+            `/api/consultations/${encodeURIComponent(consultationResult.consultationId)}/checkout`,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-recovery-token': consultationResult.recoveryToken,
               },
-            };
-          } catch {
-            setPaymentError(isAr ? 'تعذر التحقق قبل الدفع.' : 'Pre-payment check failed.');
+              body: JSON.stringify({
+                locale,
+                reference: consultationResult.reference,
+                recoveryToken: consultationResult.recoveryToken,
+              }),
+            }
+          );
+          const checkoutJson = await checkoutRes.json();
+          if (checkoutRes.status === 409 && checkoutJson.alreadyPaid && checkoutJson.status?.receipt) {
+            applyConfirmationOutcome(
+              { outcome: 'paid', httpStatus: 200, status: checkoutJson.status },
+              consultationResult,
+              paymentData
+            );
             return false;
           }
-        },
-        on_completed: async (payment: { id: string }) => {
-          setPaymentProcessing(true);
-          try {
-            const verifyRes = await fetch(
-              `/api/consultations/${consultationResult.consultationId}/verify-payment`,
-              {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ paymentId: payment.id }),
-              }
-            );
-            const verifyData = await verifyRes.json();
-            if (!verifyRes.ok) {
-              throw new Error(verifyData.error || (isAr ? 'فشل تأكيد السداد لدى ميسر' : 'Verification failed'));
-            }
-
-            setSavedData({
-              reference: consultationResult.reference,
-              whatsappUrl: consultationResult.whatsappUrl,
-              paid: true,
-              paymentId: payment.id,
-              amountSar: paymentData.amountSar,
-              method: verifyData.receipt?.method || 'Mada/Card',
-            });
-            setPaymentStep(false);
-          } catch (err: any) {
-            setPaymentError(err.message || (isAr ? 'فشل تأكيد العملية.' : 'Verification error.'));
-          } finally {
-            setPaymentProcessing(false);
+          if (checkoutRes.status === 409 && checkoutJson.paymentPending) {
+            setPaymentConfirmationPending(true);
+            setPendingPaymentId(checkoutJson.paymentId || checkoutJson.status?.paymentId || null);
+            setSelectedPaymentMode('online');
+            return false;
           }
-        },
-      });
-    } catch (err: any) {
-      setPaymentError(err.message || (isAr ? 'تعذر تحميل نموذج ميسّر للدفع.' : 'Failed to mount Moyasar.'));
-    }
-  }, [
-    paymentStep,
-    moyasarScriptReady,
-    moyasarMounted,
-    selectedPaymentMode,
-    paymentData,
-    consultationResult,
-    locale,
-    isAr,
-  ]);
+          if (checkoutRes.status === 409 && checkoutJson.officeSelected && checkoutJson.status) {
+            applyConfirmationOutcome(
+              { outcome: 'office', httpStatus: 200, status: checkoutJson.status },
+              consultationResult,
+              paymentData
+            );
+            return false;
+          }
+          if (!checkoutRes.ok || !checkoutJson.paymentIntent?.client_secret) {
+            setPaymentError(
+              checkoutJson.error ||
+                (isAr ? 'تعذر تجهيز جلسة الدفع الإلكتروني.' : 'Failed to prepare payment session.')
+            );
+            return false;
+          }
+          return {
+            payment_intent: {
+              id: checkoutJson.paymentIntent.id,
+              client_secret: checkoutJson.paymentIntent.client_secret,
+            },
+          };
+        } catch {
+          setPaymentError(isAr ? 'تعذر التحقق قبل الدفع.' : 'Pre-payment check failed.');
+          return false;
+        }
+      },
+      on_completed: async (payment: { id: string }) => {
+        setPaymentConfirmationPending(true);
+        setPaymentProcessing(true);
+        setPendingPaymentId(payment.id);
+        setPaymentError(null);
+        const res = await verifyConsultationPaymentServer({
+          consultationId: consultationResult.consultationId,
+          recoveryToken: consultationResult.recoveryToken,
+          paymentId: payment.id,
+        });
+        applyConfirmationOutcome(res, consultationResult, paymentData);
+      },
+      on_failed: async () => {
+        setPaymentConfirmationPending(true);
+        setPaymentProcessing(true);
+        const res = await verifyConsultationPaymentServer({
+          consultationId: consultationResult.consultationId,
+          recoveryToken: consultationResult.recoveryToken,
+        });
+        applyConfirmationOutcome(res, consultationResult, paymentData);
+      },
+    };
+  };
 
   const handleChooseOffice = async () => {
-    if (!consultationResult) return;
+    if (!consultationResult || paymentConfirmationPending || paymentProcessing) return;
     setPaymentProcessing(true);
     setPaymentError(null);
     try {
       const res = await fetch(
-        `/api/consultations/${consultationResult.consultationId}/verify-payment`,
+        `/api/consultations/${encodeURIComponent(consultationResult.consultationId)}/verify-payment`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ chosenMethod: 'office' }),
+          headers: {
+            'Content-Type': 'application/json',
+            'x-recovery-token': consultationResult.recoveryToken,
+          },
+          body: JSON.stringify({
+            chosenMethod: 'office',
+            recoveryToken: consultationResult.recoveryToken,
+          }),
         }
       );
+      const resData = await res.json().catch(() => ({}));
+      if (res.status === 409 && resData.paymentPending) {
+        setPaymentConfirmationPending(true);
+        setSelectedPaymentMode('online');
+        setPendingPaymentId(resData.status?.paymentId || null);
+        return;
+      }
+      if (res.status === 409 && resData.alreadyPaid && resData.status) {
+        applyConfirmationOutcome(
+          { outcome: 'paid', httpStatus: 200, status: resData.status },
+          consultationResult,
+          paymentData
+        );
+        return;
+      }
       if (!res.ok) {
-        const errData = await res.json();
-        throw new Error(errData.error || 'Failed to select office payment');
+        throw new Error(resData.error || 'Failed to select office payment');
       }
 
       setSavedData({
         reference: consultationResult.reference,
-        whatsappUrl: consultationResult.whatsappUrl,
+        whatsappUrl: resData.whatsappUrl || resData.status?.whatsappUrl || '',
         paid: false,
         payAtOffice: true,
         amountSar: paymentData.amountSar,
       });
+      clearPendingConsultation();
       setPaymentStep(false);
     } catch (err: any) {
       setPaymentError(err.message || (isAr ? 'تعذر تسجيل خيار الدفع بالمكتب.' : 'Error recording preference.'));
@@ -737,9 +917,10 @@ export function ConsultationForm({
           </div>
           <button
             type="button"
+            disabled={paymentConfirmationPending}
             onClick={() => {
               setPaymentStep(false);
-              setMoyasarMounted(false);
+              setPaymentError(null);
             }}
             className="text-[11px] text-muted hover:text-ink underline"
           >
@@ -806,9 +987,10 @@ export function ConsultationForm({
           <div className="grid grid-cols-2 gap-3">
             <button
               type="button"
+              disabled={paymentConfirmationPending || paymentProcessing}
               onClick={() => {
+                if (selectedPaymentMode !== 'online') setPaymentError(null);
                 setSelectedPaymentMode('online');
-                setMoyasarMounted(false);
               }}
               className={`p-3.5 rounded border text-start transition-all cursor-pointer ${
                 selectedPaymentMode === 'online'
@@ -827,6 +1009,7 @@ export function ConsultationForm({
 
             <button
               type="button"
+              disabled={paymentConfirmationPending || paymentProcessing}
               onClick={() => setSelectedPaymentMode('office')}
               className={`p-3.5 rounded border text-start transition-all cursor-pointer ${
                 selectedPaymentMode === 'office'
@@ -845,8 +1028,46 @@ export function ConsultationForm({
           </div>
         )}
 
-        {/* Online Payment Container (Moyasar Form) */}
-        {selectedPaymentMode === 'online' && (
+        {/* Online Payment Container OR Unresolved Status Check */}
+        {selectedPaymentMode === 'online' && paymentConfirmationPending && (
+          <div className="bg-surface border border-amber-300 rounded-sm p-6 shadow-xs space-y-4 text-center">
+            <div className="w-12 h-12 rounded-full bg-amber-50 text-amber-700 flex items-center justify-center mx-auto border border-amber-200">
+              {paymentProcessing ? <Loader2 className="w-6 h-6 animate-spin" /> : <Clock className="w-6 h-6" />}
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="font-heading-ar font-bold text-base text-ink">
+                {paymentProcessing
+                  ? isAr
+                    ? 'جارٍ التحقق من حالة الدفع...'
+                    : 'Checking payment confirmation...'
+                  : isAr
+                  ? 'عملية الدفع قيد التحقق'
+                  : 'Payment Confirmation Pending'}
+              </h3>
+              <p className="text-xs text-muted leading-relaxed max-w-md mx-auto">
+                {isAr
+                  ? 'لم يصل تأكيد نهائي من مزود الدفع بعد. لا تقم بإجراء دفع جديد أو تبديل طريقة السداد؛ اضغط على الزر أدناه للتحقق من نفس العملية.'
+                  : 'We have not received final confirmation from the payment provider yet. Do not start a second payment or switch methods; check this payment status below.'}
+              </p>
+              {pendingPaymentId && (
+                <p className="text-[11px] font-mono text-muted" dir="ltr">
+                  Payment ID: {pendingPaymentId}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              disabled={paymentProcessing}
+              onClick={() => void handleCheckPaymentStatus()}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-signature text-on-dark rounded-sm text-xs font-bold hover:bg-signature/90 transition-colors disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${paymentProcessing ? 'animate-spin' : ''}`} />
+              <span>{isAr ? 'التحقق من حالة الدفع' : 'Check payment status'}</span>
+            </button>
+          </div>
+        )}
+
+        {selectedPaymentMode === 'online' && !paymentConfirmationPending && (
           <div className="bg-surface border border-border rounded-sm p-5 sm:p-6 shadow-xs space-y-4">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <span className="font-bold text-xs text-ink flex items-center gap-1.5">
@@ -856,22 +1077,6 @@ export function ConsultationForm({
               <span className="text-[10px] text-muted">Mada / Visa / Mastercard / Apple Pay</span>
             </div>
 
-            {/* Stylesheet & Script for Moyasar */}
-            <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/moyasar-payment-form@2.3.1/dist/moyasar.css" />
-            <Script
-              src="https://cdn.jsdelivr.net/npm/moyasar-payment-form@2.3.1/dist/moyasar.umd.min.js"
-              strategy="afterInteractive"
-              onReady={() => setMoyasarScriptReady(true)}
-              onError={() => setPaymentError('Failed to load Moyasar script from CDN')}
-            />
-
-            {!moyasarScriptReady && (
-              <div className="p-8 text-center text-xs text-muted flex items-center justify-center gap-2">
-                <Loader2 className="w-4 h-4 animate-spin text-gold-ink" />
-                <span>{isAr ? 'جارٍ تحميل بوابة الدفع الآمنة...' : 'Loading secure payment form...'}</span>
-              </div>
-            )}
-
             {paymentProcessing && (
               <div className="p-4 bg-signature border border-gold/30 rounded text-center text-xs text-gold-ink flex items-center justify-center gap-2">
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -879,8 +1084,11 @@ export function ConsultationForm({
               </div>
             )}
 
-            {/* Mount element */}
-            <div ref={paymentElementRef} className="mysr-form-container min-h-[140px]" />
+            <MoyasarForm
+              key={`${consultationResult.consultationId}-${formAttemptKey}`}
+              isAr={isAr}
+              getOptions={getPaymentOptions}
+            />
 
             <div className="pt-3 border-t border-border flex items-center justify-center gap-2 text-[10px] text-muted">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
@@ -894,7 +1102,7 @@ export function ConsultationForm({
         )}
 
         {/* Office Payment Confirmation */}
-        {selectedPaymentMode === 'office' && (
+        {selectedPaymentMode === 'office' && !paymentConfirmationPending && (
           <div className="bg-surface border border-border rounded-sm p-6 shadow-xs space-y-4 text-center">
             <div className="w-12 h-12 bg-amber-50 text-amber-700 rounded-full flex items-center justify-center mx-auto">
               <Building className="w-6 h-6" />

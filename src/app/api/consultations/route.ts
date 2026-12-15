@@ -12,6 +12,7 @@ import { runtimeIdempotencyKeys, runtimeRateLimits } from '@/server/security/run
 import { ConsultationRequest } from '@/server/types';
 import { normalizePhoneE164, buildWhatsAppMessage } from '@/server/utils/consultation';
 import { getMoyasarPublishableKey, isPaymentsEnabled } from '@/server/payments/moyasar';
+import { createConsultationRecoveryToken } from '@/server/payments/recovery';
 
 export const dynamic = 'force-dynamic';
 
@@ -270,11 +271,20 @@ export async function POST(req: NextRequest) {
 
     const whatsappUrl = `https://wa.me/${cleanDestination}?text=${encodeURIComponent(messageText)}`;
 
+    const recoveryToken = paymentEnabled
+      ? createConsultationRecoveryToken({
+          consultationId: consultation.id,
+          reference: refNum,
+        })
+      : undefined;
+
     const responsePayload = {
       success: true,
       consultationId: consultation.id,
       reference: refNum,
-      whatsappUrl,
+      ...(paymentEnabled
+        ? { recoveryToken }
+        : { whatsappUrl }),
       payment: {
         enabled: paymentEnabled,
         requirement: paymentRequirement,

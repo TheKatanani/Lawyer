@@ -1,20 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
+import { getConsultationById, getSiteSettingsOrNull } from '@/server/db/dal';
 import {
-  appendAuditLog,
-  getConsultationById,
-  getSiteSettingsOrNull,
-  saveConsultation,
-} from '@/server/db/dal';
-import { fetchMoyasarPayment, isPaymentsEnabled } from '@/server/payments/moyasar';
-import { ConsultationRequest } from '@/server/types';
+  buildMinimalConsultationStatus,
+  confirmConsultationPayment,
+  selectConsultationOfficePayment,
+} from '@/server/payments/confirmation';
+import { isPaymentsEnabled, PaymentVerificationError } from '@/server/payments/moyasar';
+import {
+  authorizeConsultationAccess,
+  isConsultationTokenBoundToRecord,
+} from '@/server/payments/recovery';
+import { checkRateLimit, getClientIp } from '@/server/security/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
 const VerifyConsultationPaymentSchema = z.object({
   paymentId: z.string().trim().min(1).max(120).optional(),
   chosenMethod: z.enum(['office', 'online']).optional(),
+  recoveryToken: z.string().trim().min(1).max(1024).optional(),
 });
 
 interface Params {
@@ -25,34 +29,68 @@ interface Params {
 
 export async function POST(req: NextRequest, { params: { id } }: Params) {
   try {
-    let consultation = await getConsultationById(id);
+    const ip = getClientIp(req);
+    const rl = checkRateLimit(`consult_verify:${ip}`, 30, 60);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: 'Too many requests. Please wait a minute.' },
+        { status: 429, headers: { 'Retry-After': String(rl.resetInSeconds) } }
+      );
+    }
 
-    const rawBody = await req.json().catch(() => null);
-    const parsed = VerifyConsultationPaymentSchema.safeParse(rawBody);
+    const rawBody = await req.json().catch(() => ({}));
+    const parsed = VerifyConsultationPaymentSchema.safeParse(rawBody ?? {});
     if (!parsed.success) {
       return NextResponse.json({ error: 'Invalid payment verification payload.' }, { status: 400 });
     }
-    const { paymentId, chosenMethod } = parsed.data;
+    const { paymentId, chosenMethod, recoveryToken } = parsed.data;
 
-    // Handle "pay at office" choice if payment is optional
+    // Enforce ownership/scoped recovery token BEFORE reading status, looking up provider, or writing anything.
+    const auth = await authorizeConsultationAccess(req, id, recoveryToken);
+    if (!auth.authorized) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+
+    const consultation = await getConsultationById(id);
+    if (!consultation || !isConsultationTokenBoundToRecord(auth, consultation)) {
+      return NextResponse.json({ error: 'Consultation record not found.' }, { status: 404 });
+    }
+
+    const settings = await getSiteSettingsOrNull();
+
+    // Handle "pay at office" choice atomically (blocked if paid or pending online attempt)
     if (chosenMethod === 'office') {
-      if (!consultation) {
+      const officeRes = await selectConsultationOfficePayment(id);
+      if (officeRes.status === 'not_found') {
         return NextResponse.json({ error: 'Consultation record not found.' }, { status: 404 });
       }
-      consultation.paymentStatus = 'unpaid';
-      consultation.paymentMethod = 'office_cash';
-      consultation.updatedAt = new Date().toISOString();
-      consultation.history.push({
-        id: `H-${Date.now()}`,
-        actorEmail: consultation.phone,
-        action: 'CONSULTATION_CHOSE_PAY_AT_OFFICE',
-        details: { note: 'Client opted to pay consultation fee in person at firm office' },
-        timestamp: new Date().toISOString(),
-      });
-      await saveConsultation(consultation);
+      if (officeRes.status === 'already_paid') {
+        return NextResponse.json(
+          {
+            error: 'Consultation fee has already been paid online.',
+            alreadyPaid: true,
+            status: buildMinimalConsultationStatus(officeRes.consultation, settings),
+          },
+          { status: 409 }
+        );
+      }
+      if (officeRes.status === 'pending') {
+        return NextResponse.json(
+          {
+            error: 'Cannot switch to office payment while an online payment confirmation is pending.',
+            paymentPending: true,
+            status: buildMinimalConsultationStatus(officeRes.consultation, settings),
+          },
+          { status: 409 }
+        );
+      }
+
+      const statusPayload = buildMinimalConsultationStatus(officeRes.consultation, settings);
       return NextResponse.json({
         success: true,
-        consultation,
+        outcome: 'office',
+        status: statusPayload,
+        whatsappUrl: statusPayload.whatsappUrl,
         message: 'Pay at office recorded successfully.',
       });
     }
@@ -64,169 +102,74 @@ export async function POST(req: NextRequest, { params: { id } }: Params) {
       );
     }
 
-    if (!paymentId || typeof paymentId !== 'string') {
-      return NextResponse.json({ error: 'Valid Moyasar payment ID is required.' }, { status: 400 });
-    }
+    const result = await confirmConsultationPayment({
+      consultation,
+      paymentIdHint: paymentId,
+    });
 
-    // Idempotent: If already marked as paid, return persisted consultation receipt
-    if (consultation && consultation.paymentStatus === 'paid') {
+    if (result.outcome === 'paid') {
       return NextResponse.json({
         success: true,
-        consultation,
-        alreadyProcessed: true,
-        receipt: {
-          reference: consultation.reference,
-          paymentId: consultation.paymentId,
-          amountSar: (consultation.amountMinor || 0) / 100,
-          currency: consultation.currency || 'SAR',
-          method: consultation.paymentMethod,
-          paidAt: consultation.paidAt,
-        },
+        outcome: 'paid',
+        alreadyProcessed: Boolean(result.alreadyProcessed),
+        status: result.status,
+        receipt: result.status.receipt,
+        whatsappUrl: result.status.whatsappUrl,
       });
     }
 
-    // Direct server verification with Moyasar API
-    const verifiedPayment = await fetchMoyasarPayment(paymentId);
-
-    const settings = await getSiteSettingsOrNull();
-
-    // Cross-lambda fallback: if another serverless instance created this consultation,
-    // verify ownership cleanly via Moyasar's verified metadata.consultationId
-    if (!consultation) {
-      if (verifiedPayment.metadata?.consultationId !== id) {
-        return NextResponse.json({ error: 'Consultation record not found.' }, { status: 404 });
-      }
-      const fallbackNow = new Date().toISOString();
-      consultation = {
-        id,
-        reference: String(verifiedPayment.metadata?.reference || id),
-        fullName: verifiedPayment.source?.name || 'Client',
-        phone: '',
-        serviceId: 'general',
-        serviceLabelSnapshot: { ar: 'استشارة قانونية', en: 'Legal Consultation' },
-        preferredLawyerId: null,
-        preferredLawyerLabelSnapshot: null,
-        preferredDate: null,
-        assignedLawyerId: null,
-        scheduledAt: null,
-        appointmentTimezone: 'Asia/Riyadh',
-        meetingType: null,
-        meetingLink: null,
-        meetingAddress: null,
-        status: 'pending',
-        locale: 'ar',
-        sourcePage: null,
-        notes: [],
-        history: [],
-        createdAt: fallbackNow,
-        updatedAt: fallbackNow,
-        amountMinor: Math.round((settings?.consultationFee || 500) * 100),
-        currency: settings?.consultationCurrency || 'SAR',
-      };
-    }
-
-    if (verifiedPayment.status !== 'paid' && verifiedPayment.status !== 'captured') {
+    if (result.outcome === 'pending') {
       return NextResponse.json(
         {
-          error: `Payment is not completed. Current status: ${verifiedPayment.status}`,
-          status: verifiedPayment.status,
+          success: false,
+          outcome: 'pending',
+          status: result.status,
+          message: result.message,
+        },
+        { status: 202 }
+      );
+    }
+
+    if (result.outcome === 'failed') {
+      return NextResponse.json(
+        {
+          success: false,
+          outcome: 'failed',
+          status: result.status,
+          error: result.message,
         },
         { status: 422 }
       );
     }
 
-    if (verifiedPayment.currency.toUpperCase() !== 'SAR') {
-      return NextResponse.json(
-        { error: `Invalid payment currency (${verifiedPayment.currency}). Expected SAR.` },
-        { status: 422 }
-      );
+    if (result.outcome === 'office' || result.outcome === 'waived') {
+      return NextResponse.json({
+        success: true,
+        outcome: result.outcome,
+        status: result.status,
+        whatsappUrl: result.status.whatsappUrl,
+      });
     }
 
-    // Verify amount matches
-    const expectedMinor = consultation.amountMinor || Math.round((settings?.consultationFee || 500) * 100);
-    if (verifiedPayment.amount < expectedMinor) {
-      return NextResponse.json(
-        {
-          error: `Payment amount (${verifiedPayment.amount / 100} SAR) is less than expected (${expectedMinor / 100} SAR).`,
-        },
-        { status: 422 }
-      );
-    }
-
-    const nowIso = new Date().toISOString();
-    const sourceCompany = (verifiedPayment.source?.company || verifiedPayment.source?.type || 'card').toLowerCase();
-    const paymentMethodMapped =
-      sourceCompany === 'mada'
-        ? 'mada'
-        : sourceCompany === 'applepay'
-        ? 'applepay'
-        : 'creditcard';
-
-    consultation.paymentStatus = 'paid';
-    consultation.paymentId = verifiedPayment.id;
-    consultation.paymentMethod = paymentMethodMapped as any;
-    consultation.paidAt = nowIso;
-    consultation.status = 'confirmed'; // Auto-confirm on verified payment
-    consultation.updatedAt = nowIso;
-
-    consultation.history.push({
-      id: `H-${Date.now()}`,
-      actorEmail: 'system/moyasar',
-      action: 'CONSULTATION_PAYMENT_VERIFIED',
-      fromStatus: 'pending',
-      toStatus: 'confirmed',
-      details: {
-        paymentId: verifiedPayment.id,
-        amount: verifiedPayment.amount / 100,
-        currency: verifiedPayment.currency,
-        cardCompany: verifiedPayment.source?.company,
-        maskedNumber: verifiedPayment.source?.number,
-      },
-      timestamp: nowIso,
-    });
-
-    await saveConsultation(consultation);
-
-    try {
-      revalidatePath('/admin/consultations');
-      revalidatePath('/admin');
-    } catch (e) {
-      // Ignore in non-request contexts
-    }
-
-    // Audit log
-    await appendAuditLog({
-      id: `AUDIT-${Date.now()}`,
-      actorUid: 'moyasar-gateway',
-      actorEmail: consultation.phone,
-      action: 'CONSULTATION_PAYMENT_SETTLED',
-      targetType: 'consultationRequest',
-      targetId: consultation.id,
-      details: {
-        reference: consultation.reference,
-        paymentId: verifiedPayment.id,
-        amountSar: verifiedPayment.amount / 100,
-        method: paymentMethodMapped,
-      },
-      createdAt: nowIso,
-    });
-
-    return NextResponse.json({
-      success: true,
-      consultation,
-      receipt: {
-        reference: consultation.reference,
-        paymentId: verifiedPayment.id,
-        amountSar: verifiedPayment.amount / 100,
-        currency: verifiedPayment.currency,
-        method: paymentMethodMapped,
-        paidAt: nowIso,
-      },
-    });
-  } catch (err: any) {
     return NextResponse.json(
-      { error: err.message || 'Payment verification failed.' },
-      { status: err.statusCode || 500 }
+      {
+        success: false,
+        outcome: 'unpaid',
+        status: result.status,
+        error: 'Valid Moyasar payment ID or active attempt is required.',
+      },
+      { status: 400 }
+    );
+  } catch (err: any) {
+    if (err instanceof PaymentVerificationError) {
+      return NextResponse.json(
+        { error: err.message, code: err.code },
+        { status: err.statusCode }
+      );
+    }
+    return NextResponse.json(
+      { error: 'Payment verification failed.' },
+      { status: 500 }
     );
   }
 }
