@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { useSearchParams } from 'next/navigation';
 import Script from 'next/script';
 import {
@@ -21,6 +22,9 @@ import {
   CreditCard,
   Building,
   Lock,
+  Search,
+  X,
+  Check,
 } from 'lucide-react';
 import { ScrollReveal } from '@/components/ui/ScrollReveal';
 
@@ -88,6 +92,15 @@ const COUNTRY_CODES = [
   { code: '+1', flag: '🇺🇸', nameAr: 'الولايات المتحدة', nameEn: 'USA' },
 ];
 
+function normalizeServiceSearchText(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .trim();
+}
+
 export function ConsultationForm({
   locale,
   services,
@@ -137,6 +150,147 @@ export function ConsultationForm({
   const [countryOpen, setCountryOpen] = useState(false);
   const countryDropdownRef = useRef<HTMLDivElement>(null);
   const dateInputRef = useRef<HTMLInputElement>(null);
+
+  // Mobile Legal Service searchable bottom sheet state & refs
+  const [serviceSheetOpen, setServiceSheetOpen] = useState(false);
+  const [serviceSearch, setServiceSearch] = useState('');
+  const [sheetViewport, setSheetViewport] = useState<{ top: number; height: number } | null>(null);
+  const serviceTriggerRef = useRef<HTMLButtonElement>(null);
+  const serviceSheetRef = useRef<HTMLDivElement>(null);
+  const serviceListRef = useRef<HTMLDivElement>(null);
+
+  const serviceOptions = useMemo(
+    () => [
+      { id: 'general', title: messages.generalService, optionText: `• ${messages.generalService}` },
+      ...services.map((s) => ({ id: s.id, title: s.title, optionText: s.title })),
+    ],
+    [messages.generalService, services]
+  );
+
+  const activeServiceOption =
+    serviceOptions.find((option) => option.id === selectedService) || serviceOptions[0];
+
+  const filteredServiceOptions = useMemo(() => {
+    const query = normalizeServiceSearchText(serviceSearch);
+    if (!query) return serviceOptions;
+    return serviceOptions.filter((option) =>
+      normalizeServiceSearchText(option.title).includes(query)
+    );
+  }, [serviceOptions, serviceSearch]);
+
+  const closeServiceSheet = (restoreFocus = true) => {
+    setServiceSheetOpen(false);
+    setServiceSearch('');
+    setSheetViewport(null);
+    if (restoreFocus) {
+      requestAnimationFrame(() => {
+        serviceTriggerRef.current?.focus();
+      });
+    }
+  };
+
+  const handleSelectServiceOption = (serviceId: string) => {
+    setSelectedService(serviceId);
+    closeServiceSheet(true);
+  };
+
+  // Manage mobile Legal Service sheet scroll lock, Escape/Tab focus trap, visual viewport, and desktop resize close
+  useEffect(() => {
+    if (!serviceSheetOpen) return;
+
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+
+    const updateViewport = () => {
+      const vv = window.visualViewport;
+      if (vv) {
+        setSheetViewport({ top: vv.offsetTop, height: vv.height });
+      } else {
+        setSheetViewport(null);
+      }
+    };
+
+    updateViewport();
+    window.visualViewport?.addEventListener('resize', updateViewport);
+    window.visualViewport?.addEventListener('scroll', updateViewport);
+
+    const desktopMedia = window.matchMedia('(min-width: 768px)');
+    const handleMediaChange = (event: MediaQueryListEvent) => {
+      if (event.matches) {
+        setServiceSheetOpen(false);
+        setServiceSearch('');
+        setSheetViewport(null);
+      }
+    };
+    if (desktopMedia.matches) {
+      setServiceSheetOpen(false);
+      setServiceSearch('');
+      setSheetViewport(null);
+    } else {
+      desktopMedia.addEventListener('change', handleMediaChange);
+    }
+
+    // Move initial focus to the dialog container so focus stays inside without opening the mobile keyboard
+    const rafId = requestAnimationFrame(() => {
+      serviceSheetRef.current?.focus({ preventScroll: true });
+    });
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeServiceSheet(true);
+        return;
+      }
+
+      if (event.key !== 'Tab') return;
+      const sheetEl = serviceSheetRef.current;
+      if (!sheetEl) return;
+
+      const focusables = Array.from(
+        sheetEl.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((el) => el.offsetParent !== null || el.getClientRects().length > 0);
+
+      if (focusables.length === 0) {
+        event.preventDefault();
+        sheetEl.focus();
+        return;
+      }
+
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+
+      if (!active || !sheetEl.contains(active) || active === sheetEl) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+        return;
+      }
+
+      if (event.shiftKey && active === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      window.visualViewport?.removeEventListener('resize', updateViewport);
+      window.visualViewport?.removeEventListener('scroll', updateViewport);
+      desktopMedia.removeEventListener('change', handleMediaChange);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [serviceSheetOpen]);
 
   // Close country dropdown on outside click or Escape
   useEffect(() => {
@@ -929,7 +1083,7 @@ export function ConsultationForm({
 
         {/* 3. Service Needed (Required) */}
         <div className="space-y-2">
-          <label htmlFor="service" className="block text-xs font-semibold text-ink">
+          <label htmlFor="service" className="hidden md:block text-xs font-semibold text-ink">
             {messages.service} <span className="text-danger">*</span>
           </label>
           <select
@@ -937,17 +1091,46 @@ export function ConsultationForm({
             name="service"
             value={selectedService}
             onChange={(e) => setSelectedService(e.target.value)}
-            className="w-full px-4 py-3 bg-canvas border border-border rounded-sm text-sm text-ink focus:outline-none focus:border-gold cursor-pointer"
+            className="hidden md:block w-full px-4 py-3 bg-canvas border border-border rounded-sm text-sm text-ink focus:outline-none focus:border-gold cursor-pointer"
           >
-            <option value="general">
-              • {messages.generalService}
-            </option>
-            {services.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.title}
+            {serviceOptions.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.optionText}
               </option>
             ))}
           </select>
+
+          <label
+            id="service-mobile-label"
+            htmlFor="service-mobile-trigger"
+            className="block md:hidden text-xs font-semibold text-ink"
+          >
+            {messages.service} <span className="text-danger">*</span>
+          </label>
+          <div className="md:hidden">
+            <button
+              ref={serviceTriggerRef}
+              id="service-mobile-trigger"
+              type="button"
+              onClick={() => {
+                setServiceSearch('');
+                setServiceSheetOpen(true);
+              }}
+              aria-haspopup="dialog"
+              aria-expanded={serviceSheetOpen}
+              aria-controls={serviceSheetOpen ? 'service-picker-sheet' : undefined}
+              aria-labelledby="service-mobile-label service-mobile-value"
+              className="w-full min-h-[44px] px-4 py-3 bg-canvas border border-border rounded-sm text-sm text-ink focus:outline-none focus:border-gold hover:border-gold transition-colors cursor-pointer flex items-center justify-between gap-3 text-start"
+            >
+              <span
+                id="service-mobile-value"
+                className="min-w-0 flex-1 whitespace-normal break-words leading-snug"
+              >
+                {activeServiceOption.title}
+              </span>
+              <ChevronDown className="w-4 h-4 text-muted flex-shrink-0" aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         {/* 4. Optional Details Accordion */}
@@ -1070,6 +1253,133 @@ export function ConsultationForm({
         </div>
       </form>
       </ScrollReveal>
+
+      {serviceSheetOpen &&
+        typeof document !== 'undefined' &&
+        !savedData &&
+        !(paymentStep && paymentData) &&
+        createPortal(
+          <div
+            dir={isAr ? 'rtl' : 'ltr'}
+            style={
+              sheetViewport
+                ? { top: `${sheetViewport.top}px`, height: `${sheetViewport.height}px` }
+                : undefined
+            }
+            className="fixed inset-0 z-50 md:hidden flex items-end justify-center bg-ink/50 backdrop-blur-[1px] overscroll-contain"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                closeServiceSheet(true);
+              }
+            }}
+          >
+            <div
+              ref={serviceSheetRef}
+              id="service-picker-sheet"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="service-sheet-title"
+              tabIndex={-1}
+              style={{
+                maxHeight: sheetViewport
+                  ? `${Math.max(220, Math.floor(sheetViewport.height * 0.9))}px`
+                  : '85dvh',
+              }}
+              className="w-full max-w-lg bg-surface border-t border-x border-border rounded-t-xl shadow-2xl flex flex-col overflow-hidden focus:outline-none"
+            >
+              <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-3 border-b border-border bg-surface">
+                <h2 id="service-sheet-title" className="text-sm font-bold text-ink leading-snug">
+                  {messages.service}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => closeServiceSheet(true)}
+                  className="min-h-[44px] min-w-[44px] px-3 inline-flex items-center justify-center gap-1.5 rounded-sm border border-border bg-canvas text-xs font-semibold text-ink hover:border-gold hover:text-gold-ink transition-colors focus:outline-none focus:border-gold shrink-0 cursor-pointer"
+                >
+                  <X className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{isAr ? 'إغلاق' : 'Close'}</span>
+                </button>
+              </div>
+
+              <div className="shrink-0 px-4 py-3 border-b border-border/70 bg-surface">
+                <label htmlFor="service-sheet-search" className="sr-only">
+                  {isAr ? 'ابحث في الخدمات القانونية' : 'Search legal services'}
+                </label>
+                <div className="relative flex items-center">
+                  <Search
+                    className="w-4 h-4 text-muted absolute start-3.5 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="service-sheet-search"
+                    type="search"
+                    enterKeyHint="search"
+                    value={serviceSearch}
+                    onChange={(e) => {
+                      setServiceSearch(e.target.value);
+                      if (serviceListRef.current) {
+                        serviceListRef.current.scrollTop = 0;
+                      }
+                    }}
+                    placeholder={isAr ? 'ابحث عن خدمة...' : 'Search services...'}
+                    className="w-full min-h-[44px] ps-10 pe-11 py-2.5 bg-canvas border border-border rounded-sm text-sm text-ink placeholder-muted/60 focus:outline-none focus:border-gold transition-colors [&::-webkit-search-cancel-button]:appearance-none"
+                  />
+                  {serviceSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setServiceSearch('')}
+                      aria-label={isAr ? 'مسح البحث' : 'Clear search'}
+                      className="absolute end-1 min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-muted hover:text-ink rounded-sm focus:outline-none focus:border-gold cursor-pointer"
+                    >
+                      <X className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div
+                ref={serviceListRef}
+                role="listbox"
+                aria-labelledby="service-sheet-title"
+                className="min-h-0 flex-1 overflow-y-auto overscroll-contain divide-y divide-border/50 px-2 py-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+              >
+                {filteredServiceOptions.length === 0 ? (
+                  <div className="px-4 py-8 text-center">
+                    <p className="text-sm text-muted">
+                      {isAr ? 'لا توجد خدمات مطابقة لبحثك.' : 'No matching legal services found.'}
+                    </p>
+                  </div>
+                ) : (
+                  filteredServiceOptions.map((option) => {
+                    const isSelected = option.id === selectedService;
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        onClick={() => handleSelectServiceOption(option.id)}
+                        className={`w-full min-h-[44px] px-3.5 py-3 rounded-sm text-sm text-start flex items-center justify-between gap-3 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-gold/50 ${
+                          isSelected
+                            ? 'bg-gold/10 font-bold text-gold-ink'
+                            : 'text-ink hover:bg-canvas'
+                        }`}
+                      >
+                        <span className="min-w-0 flex-1 whitespace-normal break-words leading-snug">
+                          {option.title}
+                        </span>
+                        {isSelected && (
+                          <Check className="w-4 h-4 text-gold-ink shrink-0" aria-hidden="true" />
+                        )}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
