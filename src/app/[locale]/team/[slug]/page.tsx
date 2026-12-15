@@ -71,7 +71,13 @@ export default async function TeamMemberDetailPage({
           <div className="lg:col-span-4">
             <ScrollReveal direction={isAr ? 'left' : 'right'} delay={100}>
               <div className="p-8 bg-surface rounded-sm border border-border/80 shadow-sm hover:border-gold/60 transition-all duration-300 space-y-6">
-                <TeamPortrait source={member.metadata?.portraitAssetId} name={member.metadata?.fullName || member.title} detail />
+                <TeamPortrait
+                  source={member.metadata?.portraitAssetId}
+                  name={member.metadata?.fullName || member.title}
+                  alt={member.metadata?.portraitAlt}
+                  decorative={Boolean(member.metadata?.portraitDecorative)}
+                  detail
+                />
                 <div className="space-y-1">
                   <h1 className="font-heading-ar font-bold text-2xl sm:text-3xl text-ink">
                     {member.metadata?.fullName || member.title}

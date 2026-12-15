@@ -86,7 +86,11 @@ export default async function ArticleDetailPage({
           </div>
         </ScrollReveal>
 
-        <ArticleCover source={article.metadata?.coverAssetId} />
+        <ArticleCover
+          source={article.metadata?.coverAssetId}
+          alt={article.metadata?.coverAlt}
+          decorative={Boolean(article.metadata?.coverDecorative)}
+        />
 
         {/* Lead Excerpt */}
         <ScrollReveal direction="up" delay={100}>

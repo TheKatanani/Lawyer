@@ -111,7 +111,10 @@ export default async function LocaleLayout({
         </a>
 
         <NextIntlClientProvider locale={locale} messages={messages}>
-          <SiteImagesProvider overrides={settings.siteImages}>
+          <SiteImagesProvider
+            overrides={settings.siteImages}
+            altOverrides={settings.siteImageAlts}
+          >
             <Header locale={locale} messages={headerMessages} />
             <main id="main-content" className="flex-1 focus:outline-none">
               {children}

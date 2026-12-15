@@ -17,6 +17,8 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import Link from 'next/link';
+import { ImageAltFields } from '@/components/admin/ImageAltFields';
+import { isAllowedImageOverrideUrl } from '@/lib/site-images';
 
 interface TeamMemberItem {
   id: string;
@@ -31,6 +33,8 @@ interface TeamMemberItem {
       practiceAreas: string[];
       spokenLanguages: string[];
       portraitAssetId?: string;
+      portraitAlt?: string;
+      portraitDecorative?: boolean;
     } | null;
     en: {
       fullName: string;
@@ -40,6 +44,8 @@ interface TeamMemberItem {
       practiceAreas: string[];
       spokenLanguages: string[];
       portraitAssetId?: string;
+      portraitAlt?: string;
+      portraitDecorative?: boolean;
     } | null;
   };
 }
@@ -69,6 +75,9 @@ export function TeamAdminManager() {
     practiceAreasAr: '',
     practiceAreasEn: '',
     portraitAssetId: '',
+    portraitAltAr: '',
+    portraitAltEn: '',
+    portraitDecorative: false,
     sortOrder: 1,
     publishImmediately: false,
   });
@@ -104,6 +113,9 @@ export function TeamAdminManager() {
       practiceAreasAr: '',
       practiceAreasEn: '',
       portraitAssetId: '',
+      portraitAltAr: '',
+      portraitAltEn: '',
+      portraitDecorative: false,
       sortOrder: team.length + 1,
       publishImmediately: false,
     });
@@ -124,6 +136,11 @@ export function TeamAdminManager() {
       practiceAreasAr: m.revisions.ar?.practiceAreas.join(', ') || '',
       practiceAreasEn: m.revisions.en?.practiceAreas.join(', ') || '',
       portraitAssetId: m.revisions.ar?.portraitAssetId || m.revisions.en?.portraitAssetId || '',
+      portraitAltAr: m.revisions.ar?.portraitAlt || '',
+      portraitAltEn: m.revisions.en?.portraitAlt || '',
+      portraitDecorative: Boolean(
+        m.revisions.ar?.portraitDecorative || m.revisions.en?.portraitDecorative
+      ),
       sortOrder: m.sortOrder,
       publishImmediately: m.isPublished,
     });
@@ -149,6 +166,9 @@ export function TeamAdminManager() {
           practiceAreasAr: form.practiceAreasAr.split(',').map((s) => s.trim()).filter(Boolean),
           practiceAreasEn: form.practiceAreasEn.split(',').map((s) => s.trim()).filter(Boolean),
           portraitAssetId: form.portraitAssetId,
+          portraitAltAr: form.portraitAltAr,
+          portraitAltEn: form.portraitAltEn,
+          portraitDecorative: form.portraitDecorative,
           sortOrder: form.sortOrder,
           publishImmediately: form.publishImmediately,
         }),
@@ -186,6 +206,9 @@ export function TeamAdminManager() {
           practiceAreasAr: form.practiceAreasAr.split(',').map((s) => s.trim()).filter(Boolean),
           practiceAreasEn: form.practiceAreasEn.split(',').map((s) => s.trim()).filter(Boolean),
           portraitAssetId: form.portraitAssetId,
+          portraitAltAr: form.portraitAltAr,
+          portraitAltEn: form.portraitAltEn,
+          portraitDecorative: form.portraitDecorative,
           sortOrder: form.sortOrder,
         }),
       });
@@ -209,7 +232,13 @@ export function TeamAdminManager() {
       const res = await fetch(`/api/admin/team/${editMember.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'update-image', portraitAssetId: form.portraitAssetId }),
+        body: JSON.stringify({
+          action: 'update-image',
+          portraitAssetId: form.portraitAssetId,
+          portraitAltAr: form.portraitAltAr,
+          portraitAltEn: form.portraitAltEn,
+          portraitDecorative: form.portraitDecorative,
+        }),
       });
       if (!res.ok) throw new Error((await res.json()).error || 'Failed to update image');
       setEditMember(null);
@@ -609,9 +638,35 @@ export function TeamAdminManager() {
                     type="url"
                     dir="ltr"
                     value={form.portraitAssetId}
-                    onChange={(e) => setForm({ ...form, portraitAssetId: e.target.value })}
+                    onChange={(e) => {
+                      const prevUrl = form.portraitAssetId.trim();
+                      const nextUrl = e.target.value;
+                      const replaced =
+                        nextUrl.trim() === '' ||
+                        (isAllowedImageOverrideUrl(prevUrl) && prevUrl !== nextUrl.trim());
+                      setForm({
+                        ...form,
+                        portraitAssetId: nextUrl,
+                        ...(replaced
+                          ? { portraitAltAr: '', portraitAltEn: '', portraitDecorative: false }
+                          : {}),
+                      });
+                    }}
                     placeholder="https://res.cloudinary.com/dhgk61npp/image/upload/..."
                     className="w-full px-3 py-2 bg-canvas border border-border rounded text-xs text-ink focus:outline-none focus:border-gold font-mono"
+                  />
+
+                  <ImageAltFields
+                    idPrefix="team-portrait"
+                    decorative={form.portraitDecorative}
+                    altAr={form.portraitAltAr}
+                    altEn={form.portraitAltEn}
+                    hasCustomImage={isAllowedImageOverrideUrl(form.portraitAssetId.trim())}
+                    onDecorativeChange={(portraitDecorative) =>
+                      setForm({ ...form, portraitDecorative })
+                    }
+                    onAltArChange={(portraitAltAr) => setForm({ ...form, portraitAltAr })}
+                    onAltEnChange={(portraitAltEn) => setForm({ ...form, portraitAltEn })}
                   />
                 </div>
                 <div className="space-y-1.5">

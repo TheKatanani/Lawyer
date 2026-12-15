@@ -88,7 +88,11 @@ export default async function TeamPage({
                   className="group block p-8 bg-surface rounded-sm border border-border/80 hover:border-gold/70 shadow-xs hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 h-full"
                 >
                   <div className="space-y-4">
-                    <TeamPortrait source={member.metadata?.portraitAssetId} name={member.metadata?.fullName || member.title} />
+                    <TeamPortrait
+                      source={member.metadata?.portraitAssetId}
+                      name={member.metadata?.fullName || member.title}
+                      decorative
+                    />
                     <div>
                       <h2 className="font-heading-ar font-bold text-ink text-2xl group-hover:text-gold-ink transition-colors">
                         {member.metadata?.fullName || member.title}

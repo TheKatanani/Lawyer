@@ -1,14 +1,15 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Image from 'next/image';
 import {
   resolveImageSrc,
+  resolveSiteImageAlt,
   SITE_IMAGES,
   type ImageLocale,
   type SiteImageSlug,
 } from '@/lib/site-images';
-import { useSiteImageOverrides } from './SiteImagesProvider';
+import { useSiteImageAlts, useSiteImageOverrides } from './SiteImagesProvider';
 
 interface ImageSlotProps {
   slug: SiteImageSlug;
@@ -20,7 +21,9 @@ interface ImageSlotProps {
   aspectClassName?: string;
   className?: string;
   imgClassName?: string;
+  decorative?: boolean;
   altOverride?: string;
+  fallbackAlt?: string;
   children?: React.ReactNode;
 }
 
@@ -34,27 +37,43 @@ export function ImageSlot({
   aspectClassName = 'aspect-video w-full',
   className = '',
   imgClassName = '',
+  decorative = false,
   altOverride,
+  fallbackAlt,
   children,
 }: ImageSlotProps) {
   const image = SITE_IMAGES[slug];
   const overrides = useSiteImageOverrides();
+  const altOverrides = useSiteImageAlts();
+  const [failedSrc, setFailedSrc] = useState<string>();
   const src = resolveImageSrc(overrides, slug, image.src);
+  const alt = resolveSiteImageAlt({
+    slug,
+    locale,
+    overrides,
+    altOverrides,
+    decorative,
+    altOverride,
+    fallbackAlt,
+  });
+
+  if (failedSrc === src) {
+    return (
+      <div className={`relative overflow-hidden bg-signature ${aspectClassName} ${className}`}>
+        {children}
+      </div>
+    );
+  }
 
   return (
     <div className={`relative overflow-hidden bg-signature ${aspectClassName} ${className}`}>
       <Image
         src={src}
-        alt={altOverride ?? (src !== image.src && slug === 'about-library'
-          ? (locale === 'ar' ? 'أرفف الكتب ومنطقة الجلوس في المكتب' : 'Bookshelves and seating in the office')
-          : src !== image.src && slug === 'home-hero'
-            ? (locale === 'ar' ? 'إطلالة ساحلية من نافذة المكتب' : 'Coastal view from the office window')
-            : src !== image.src && (slug === 'commercial-corporate' || slug === 'legal-advisory-governance')
-              ? ''
-              : image.alt[locale])}
+        alt={alt}
         fill
         priority={priority}
         sizes={sizes}
+        onError={() => setFailedSrc(src)}
         className={`object-cover object-center ${imgClassName}`}
       />
       {children}

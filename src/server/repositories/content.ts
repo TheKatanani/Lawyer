@@ -456,6 +456,8 @@ function projectTeamMember(
         enRev?.verifiedCredentials
       ),
       portraitAssetId: asNonEmptyStr(rev.portraitAssetId) || asNonEmptyStr(enRev?.portraitAssetId) || undefined,
+      portraitAlt: asNonEmptyStr(rev.portraitAlt) || undefined,
+      portraitDecorative: Boolean(rev.portraitDecorative),
     },
     seo: {
       title:
@@ -551,6 +553,8 @@ function projectArticle(
       authorTeamMemberId: asNonEmptyStr(doc.authorTeamMemberId) || undefined,
       relatedServiceIds: Array.isArray(doc.relatedServiceIds) ? doc.relatedServiceIds : [],
       coverAssetId: asNonEmptyStr(rev.coverAssetId) || asNonEmptyStr(enRev?.coverAssetId) || undefined,
+      coverAlt: asNonEmptyStr(rev.coverAlt) || undefined,
+      coverDecorative: Boolean(rev.coverDecorative),
     },
     seo: {
       title:

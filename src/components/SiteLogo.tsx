@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Image from 'next/image';
 import { DEFAULT_LOGO_SRC, resolveImageSrc, SITE_LOGO_KEY } from '@/lib/site-images';
 import { useSiteImageOverrides } from './SiteImagesProvider';
@@ -17,7 +17,20 @@ export function SiteLogo({
   priority = false,
 }: SiteLogoProps) {
   const overrides = useSiteImageOverrides();
-  const src = resolveImageSrc(overrides, SITE_LOGO_KEY, DEFAULT_LOGO_SRC);
+  const [failedSrc, setFailedSrc] = useState<string>();
+  const resolvedSrc = resolveImageSrc(overrides, SITE_LOGO_KEY, DEFAULT_LOGO_SRC);
+  const src = failedSrc === resolvedSrc ? DEFAULT_LOGO_SRC : resolvedSrc;
 
-  return <Image src={src} alt={alt} fill className={className} priority={priority} />;
+  return (
+    <Image
+      src={src}
+      alt={alt}
+      fill
+      className={className}
+      priority={priority}
+      onError={() => {
+        if (src !== DEFAULT_LOGO_SRC) setFailedSrc(resolvedSrc);
+      }}
+    />
+  );
 }

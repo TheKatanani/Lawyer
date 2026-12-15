@@ -71,6 +71,9 @@ export async function PATCH(
       categoryIds,
       authorTeamMemberId,
       coverAssetId,
+      coverAltAr,
+      coverAltEn,
+      coverDecorative,
       action,
     } = body;
 
@@ -80,7 +83,20 @@ export async function PATCH(
       if (url === null || (url && !isAllowedImageOverrideUrl(url))) {
         return NextResponse.json({ error: 'Use a valid Cloudinary image URL.' }, { status: 400 });
       }
-      await updateContentImage('article', params.id, url);
+      const hasAltPayload =
+        coverAltAr !== undefined || coverAltEn !== undefined || coverDecorative !== undefined;
+      await updateContentImage(
+        'article',
+        params.id,
+        url,
+        hasAltPayload
+          ? {
+              ar: typeof coverAltAr === 'string' ? coverAltAr : undefined,
+              en: typeof coverAltEn === 'string' ? coverAltEn : undefined,
+              decorative: Boolean(coverDecorative),
+            }
+          : undefined
+      );
       revalidateSiteRoutes(['/ar/insights', '/en/insights']);
       await appendAuditLog({
         actorUid: user.uid, actorEmail: user.email, action: 'CONTENT_IMAGE_UPDATED',
@@ -116,13 +132,26 @@ export async function PATCH(
     const enRev = enRevId ? article.revisions[enRevId] : undefined;
 
     if (arRev) {
+      const prevArCover = (arRev.coverAssetId || '').trim();
+      const nextArCover = coverAssetId !== undefined ? coverAssetId.trim() : prevArCover;
+      const coverChanged = coverAssetId !== undefined && prevArCover !== nextArCover;
       if (titleAr) arRev.title = titleAr.trim();
       if (summaryAr !== undefined) arRev.summary = summaryAr.trim();
       if (contentAr !== undefined) {
         arRev.blocks = [{ id: 'b1', type: 'paragraph', data: { text: contentAr.trim() } }];
       }
       arRev.readingTimeMinutes = computeArticleReadingTimeMinutes(arRev.summary, arRev.blocks);
-      if (coverAssetId !== undefined) arRev.coverAssetId = coverAssetId.trim() || undefined;
+      if (coverAssetId !== undefined) arRev.coverAssetId = nextArCover || undefined;
+      if (coverAltAr !== undefined) {
+        arRev.coverAlt = coverAltAr.trim() || undefined;
+      } else if (coverChanged) {
+        arRev.coverAlt = undefined;
+      }
+      if (coverDecorative !== undefined) {
+        arRev.coverDecorative = Boolean(coverDecorative);
+      } else if (coverChanged) {
+        arRev.coverDecorative = false;
+      }
       arRev.seo.title = arRev.title;
       arRev.seo.description = arRev.summary;
       arRev.seo.imageAssetId = arRev.coverAssetId;
@@ -130,13 +159,26 @@ export async function PATCH(
     }
 
     if (enRev) {
+      const prevEnCover = (enRev.coverAssetId || '').trim();
+      const nextEnCover = coverAssetId !== undefined ? coverAssetId.trim() : prevEnCover;
+      const coverChanged = coverAssetId !== undefined && prevEnCover !== nextEnCover;
       if (titleEn) enRev.title = titleEn.trim();
       if (summaryEn !== undefined) enRev.summary = summaryEn.trim();
       if (contentEn !== undefined) {
         enRev.blocks = [{ id: 'b1', type: 'paragraph', data: { text: contentEn.trim() } }];
       }
       enRev.readingTimeMinutes = computeArticleReadingTimeMinutes(enRev.summary, enRev.blocks);
-      if (coverAssetId !== undefined) enRev.coverAssetId = coverAssetId.trim() || undefined;
+      if (coverAssetId !== undefined) enRev.coverAssetId = nextEnCover || undefined;
+      if (coverAltEn !== undefined) {
+        enRev.coverAlt = coverAltEn.trim() || undefined;
+      } else if (coverChanged) {
+        enRev.coverAlt = undefined;
+      }
+      if (coverDecorative !== undefined) {
+        enRev.coverDecorative = Boolean(coverDecorative);
+      } else if (coverChanged) {
+        enRev.coverDecorative = false;
+      }
       enRev.seo.title = enRev.title;
       enRev.seo.description = enRev.summary;
       enRev.seo.imageAssetId = enRev.coverAssetId;

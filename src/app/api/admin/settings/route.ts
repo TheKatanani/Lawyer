@@ -30,6 +30,46 @@ const SiteImagesSchema = z
     }
   });
 
+const SiteImageAltsSchema = z
+  .record(
+    z.string(),
+    z
+      .object({
+        src: z.string().trim().max(500).optional(),
+        decorative: z.boolean().optional(),
+        ar: z.string().trim().max(300).optional(),
+        en: z.string().trim().max(300).optional(),
+      })
+      .strict()
+  )
+  .superRefine((map, ctx) => {
+    for (const [key, entry] of Object.entries(map)) {
+      if (!ALLOWED_IMAGE_KEY_SET.has(key)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [key],
+          message: `Unknown image alt slot key: ${key}`,
+        });
+      }
+      if (entry.src && !isAllowedImageOverrideUrl(entry.src) && !String(entry.src).startsWith('/images/')) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [key, 'src'],
+          message: 'Image alt src must be a valid Cloudinary URL or stock image path.',
+        });
+      }
+      if (!entry.decorative) {
+        if (!entry.ar?.trim() || !entry.en?.trim()) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [key],
+            message: 'Both Arabic and English alt text are required unless image is marked decorative.',
+          });
+        }
+      }
+    }
+  });
+
 const StatCardSchema = z.object({
   target: z.number().min(0).max(1000000),
   prefix: z.string().trim().max(10).optional(),
@@ -254,6 +294,7 @@ const UpdateSiteSettingsSchema = z
     paymentNoticeEn: z.string().trim().max(500).optional(),
 
     siteImages: SiteImagesSchema.optional(),
+    siteImageAlts: SiteImageAltsSchema.optional(),
   })
   .strict();
 
@@ -304,6 +345,39 @@ export async function PUT(req: NextRequest) {
     if (!payload.moyasarSecretKey) {
       delete payload.moyasarSecretKey;
     }
+
+    // If a siteImages URL changed without updated siteImageAlts for that slot,
+    // clear any prior alt metadata so an old photo description is never reused.
+    if (payload.siteImages) {
+      const current = await getSiteSettings().catch(() => null);
+      if (current) {
+        const prevImages = current.siteImages ?? {};
+        const prevAlts = current.siteImageAlts ?? {};
+        const nextAlts = { ...(payload.siteImageAlts ?? prevAlts) };
+        let altsAdjusted = false;
+        for (const key of ALLOWED_IMAGE_KEY_SET) {
+          const prevUrl = (prevImages[key] || '').trim();
+          const nextUrl = (payload.siteImages[key] || '').trim();
+          if (prevUrl !== nextUrl) {
+            const curAlt = prevAlts[key];
+            const sentAlt = payload.siteImageAlts?.[key];
+            const unchangedAlt =
+              !sentAlt ||
+              (Boolean(sentAlt.decorative) === Boolean(curAlt?.decorative) &&
+                (sentAlt.ar || '') === (curAlt?.ar || '') &&
+                (sentAlt.en || '') === (curAlt?.en || ''));
+            if (unchangedAlt && nextAlts[key]) {
+              delete nextAlts[key];
+              altsAdjusted = true;
+            }
+          }
+        }
+        if (altsAdjusted) {
+          payload.siteImageAlts = nextAlts;
+        }
+      }
+    }
+
     const updatedFields = Object.keys(payload);
     const nextSettings = await updateSiteSettings(payload);
 

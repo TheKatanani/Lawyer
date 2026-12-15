@@ -384,13 +384,24 @@ export async function deleteArticleDoc(id: string): Promise<void> {
   await getDb().collection(COLLECTIONS.articles).doc(id).delete();
 }
 
-/** Change only image values on existing active revisions, without republishing copy. */
+export interface ContentImageAltInput {
+  ar?: string;
+  en?: string;
+  decorative?: boolean;
+}
+
+/** Change only image values (and optional contextual alt metadata) on existing active revisions, without republishing copy. */
 export async function updateContentImage(
-  kind: 'article' | 'teamMember', id: string, imageUrl: string
+  kind: 'article' | 'teamMember',
+  id: string,
+  imageUrl: string,
+  alt?: ContentImageAltInput
 ): Promise<void> {
   const db = getDb();
   const collection = kind === 'article' ? COLLECTIONS.articles : COLLECTIONS.teamMembers;
   const field = kind === 'article' ? 'coverAssetId' : 'portraitAssetId';
+  const altField = kind === 'article' ? 'coverAlt' : 'portraitAlt';
+  const decorativeField = kind === 'article' ? 'coverDecorative' : 'portraitDecorative';
   const ref = db.collection(collection).doc(id);
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -405,7 +416,23 @@ export async function updateContentImage(
     }
     if (!ids.size) throw new Error('No editable revision was found.');
     for (const revisionId of ids) {
+      const rev = doc.revisions[revisionId] as unknown as Record<string, unknown>;
+      const prevUrl = typeof rev?.[field] === 'string' ? (rev[field] as string).trim() : '';
       tx.update(ref, new FieldPath('revisions', revisionId, field), imageUrl);
+      if (alt !== undefined) {
+        const revLocale = rev?.locale === 'en' ? 'en' : 'ar';
+        const nextAlt = (revLocale === 'ar' ? alt.ar : alt.en)?.trim() || '';
+        tx.update(ref, new FieldPath('revisions', revisionId, altField), nextAlt);
+        tx.update(
+          ref,
+          new FieldPath('revisions', revisionId, decorativeField),
+          Boolean(alt.decorative)
+        );
+      } else if (prevUrl !== imageUrl) {
+        // Never keep old photo alt text when image URL changes without new alt metadata.
+        tx.update(ref, new FieldPath('revisions', revisionId, altField), '');
+        tx.update(ref, new FieldPath('revisions', revisionId, decorativeField), false);
+      }
     }
   });
 }

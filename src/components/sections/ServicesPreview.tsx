@@ -137,6 +137,7 @@ export function ServicesPreview({
                         <ImageSlot
                           slug={imageSlug}
                           locale={isAr ? 'ar' : 'en'}
+                          decorative
                           sizes="(max-width: 768px) 100vw, 180px"
                           className="rounded-xs border border-border/80 group-hover:border-gold/60 transition-colors shadow-xs"
                           imgClassName="group-hover:scale-105 transition-transform duration-500 ease-out"

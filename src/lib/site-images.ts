@@ -215,6 +215,15 @@ export const SITE_IMAGE_KEYS: readonly SiteImageKey[] = [
 ];
 export type SiteImageOverrides = Record<string, string>;
 
+export interface SiteImageAltEntry {
+  src?: string;
+  decorative?: boolean;
+  ar?: string;
+  en?: string;
+}
+
+export type SiteImageAltOverrides = Record<string, SiteImageAltEntry>;
+
 const CLOUDINARY_HTTPS_PREFIX = 'https://res.cloudinary.com/';
 const MAX_OVERRIDE_URL_LENGTH = 500;
 
@@ -294,4 +303,56 @@ export function isSiteImageSlug(slug: string): slug is SiteImageSlug {
 
 export function getSiteImage(slug: string): SiteImageMeta | undefined {
   return isSiteImageSlug(slug) ? SITE_IMAGES[slug] : undefined;
+}
+
+/**
+ * Resolves accessible alt text for a configured site image slot.
+ * Never reuses the old stock AI description when a photo has been replaced,
+ * and honors explicit decorative markings and localized override descriptions.
+ */
+export function resolveSiteImageAlt({
+  slug,
+  locale,
+  overrides,
+  altOverrides,
+  decorative = false,
+  altOverride,
+  fallbackAlt,
+}: {
+  slug: SiteImageSlug;
+  locale: ImageLocale;
+  overrides?: SiteImageOverrides | null;
+  altOverrides?: SiteImageAltOverrides | null;
+  decorative?: boolean;
+  altOverride?: string;
+  fallbackAlt?: string;
+}): string {
+  if (decorative) return '';
+  if (altOverride !== undefined) return altOverride;
+
+  const image = SITE_IMAGES[slug];
+  const src = resolveImageSrc(overrides, slug, image.src);
+  const stockCloudinary = DEFAULT_CLOUDINARY_URLS[slug];
+  const isStockImage =
+    Boolean(src) &&
+    (src === image.src || (Boolean(stockCloudinary) && src === stockCloudinary));
+
+  const rawSlotAlt = altOverrides?.[slug];
+  const slotAlt =
+    rawSlotAlt && (!rawSlotAlt.src || rawSlotAlt.src.trim() === src)
+      ? rawSlotAlt
+      : undefined;
+
+  if (slotAlt?.decorative) return '';
+
+  const contextualAlt = (locale === 'ar' ? slotAlt?.ar : slotAlt?.en)?.trim() || '';
+  if (contextualAlt) return contextualAlt;
+
+  if (isStockImage) {
+    return fallbackAlt?.trim() || image.alt[locale];
+  }
+
+  // Replaced / custom override without saved contextual alt for this locale:
+  // return empty string rather than stale stock AI description.
+  return '';
 }

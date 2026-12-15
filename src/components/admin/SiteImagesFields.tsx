@@ -21,6 +21,7 @@ import {
   SITE_LOGO_KEY,
   type SiteImageKey,
 } from '@/lib/site-images';
+import { ImageAltFields } from '@/components/admin/ImageAltFields';
 
 interface SiteImageSlotConfig {
   key: SiteImageKey;
@@ -83,17 +84,54 @@ export function SiteImagesFields({
   const fileInputsRef = useRef<Partial<Record<SiteImageKey, HTMLInputElement | null>>>({});
 
   const siteImages = settings.siteImages ?? {};
+  const siteImageAlts = settings.siteImageAlts ?? {};
 
-  const setSlotValue = (key: SiteImageKey, value: string) => {
+  const setSlotValue = (key: SiteImageKey, value: string, forceClearAlt = false) => {
     setSettings((prev) => {
       if (!prev) return prev;
+      const prevTrimmed = (prev.siteImages?.[key] ?? '').trim();
+      const nextTrimmed = value.trim();
       const nextMap = { ...(prev.siteImages ?? {}) };
       if (value === '') {
         delete nextMap[key];
       } else {
         nextMap[key] = value;
       }
-      return { ...prev, siteImages: nextMap };
+
+      const prevAlts = { ...(prev.siteImageAlts ?? {}) };
+      const replacedExistingValidUrl =
+        isAllowedImageOverrideUrl(prevTrimmed) && prevTrimmed !== nextTrimmed;
+      if ((forceClearAlt || value === '' || replacedExistingValidUrl) && prevAlts[key]) {
+        delete prevAlts[key];
+      }
+
+      return { ...prev, siteImages: nextMap, siteImageAlts: prevAlts };
+    });
+  };
+
+  const updateSlotAlt = (
+    key: SiteImageKey,
+    patch: { decorative?: boolean; ar?: string; en?: string },
+    slotDefaultSrc: string
+  ) => {
+    setSettings((prev) => {
+      if (!prev) return prev;
+      const activeSrc = resolveImageSrc(prev.siteImages ?? {}, key, slotDefaultSrc);
+      const existingRaw = prev.siteImageAlts?.[key];
+      const current =
+        existingRaw && (!existingRaw.src || existingRaw.src === activeSrc) ? existingRaw : {};
+      const nextEntry = {
+        ...current,
+        ...patch,
+        ...(activeSrc ? { src: activeSrc } : {}),
+      };
+      const nextAlts = { ...(prev.siteImageAlts ?? {}) };
+      if (!nextEntry.decorative && !(nextEntry.ar || '').trim() && !(nextEntry.en || '').trim()) {
+        delete nextAlts[key];
+      } else {
+        nextAlts[key] = nextEntry;
+      }
+      return { ...prev, siteImageAlts: nextAlts };
     });
   };
 
@@ -124,7 +162,7 @@ export function SiteImagesFields({
     setUploadError(null);
     try {
       const secureUrl = await uploadImageFile(file, slot.labelAr);
-      setSlotValue(slot.key, secureUrl);
+      setSlotValue(slot.key, secureUrl, true);
     } catch (err: any) {
       setUploadError(err?.message || 'حدث خطأ أثناء رفع الصورة إلى Cloudinary');
     } finally {
@@ -171,6 +209,15 @@ export function SiteImagesFields({
           const isInvalid = trimmedValue.length > 0 && !isAllowedImageOverrideUrl(trimmedValue);
           const previewSrc = resolveImageSrc(siteImages, slot.key, slot.defaultSrc);
           const isUploading = uploadingKey === slot.key;
+          const rawAltMeta = siteImageAlts[slot.key];
+          const altMeta =
+            rawAltMeta && (!rawAltMeta.src || rawAltMeta.src === previewSrc) ? rawAltMeta : {};
+          const stockCloudinary = DEFAULT_CLOUDINARY_URLS[slot.key];
+          const isCustomOverride =
+            !slot.isLogo &&
+            trimmedValue.length > 0 &&
+            isAllowedImageOverrideUrl(trimmedValue) &&
+            trimmedValue !== stockCloudinary;
 
           return (
             <div
@@ -263,7 +310,7 @@ export function SiteImagesFields({
                   {hasValue && (
                     <button
                       type="button"
-                      onClick={() => setSlotValue(slot.key, '')}
+                      onClick={() => setSlotValue(slot.key, '', true)}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-surface border border-border text-ink rounded text-xs font-medium hover:bg-border/30 transition-colors cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5 text-muted" />
@@ -271,6 +318,21 @@ export function SiteImagesFields({
                     </button>
                   )}
                 </div>
+
+                {!slot.isLogo && (
+                  <ImageAltFields
+                    idPrefix={`site-image-${slot.key}`}
+                    decorative={Boolean(altMeta.decorative)}
+                    altAr={altMeta.ar ?? ''}
+                    altEn={altMeta.en ?? ''}
+                    hasCustomImage={isCustomOverride}
+                    onDecorativeChange={(decorative) =>
+                      updateSlotAlt(slot.key, { decorative }, slot.defaultSrc)
+                    }
+                    onAltArChange={(ar) => updateSlotAlt(slot.key, { ar }, slot.defaultSrc)}
+                    onAltEnChange={(en) => updateSlotAlt(slot.key, { en }, slot.defaultSrc)}
+                  />
+                )}
               </div>
             </div>
           );

@@ -92,7 +92,7 @@ export function Hero({ locale, messages }: HeroProps) {
             <ImageSlot
               slug="home-hero"
               locale={isAr ? 'ar' : 'en'}
-              altOverride={messages.imageAlt || undefined}
+              fallbackAlt={messages.imageAlt || undefined}
               priority
               sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 45vw"
               aspectClassName="w-full h-[340px] sm:h-[420px] lg:h-[480px]"

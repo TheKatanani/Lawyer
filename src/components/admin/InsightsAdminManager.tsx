@@ -15,6 +15,8 @@ import {
   FileText,
 } from 'lucide-react';
 import Link from 'next/link';
+import { ImageAltFields } from '@/components/admin/ImageAltFields';
+import { isAllowedImageOverrideUrl } from '@/lib/site-images';
 
 interface ArticleItem {
   id: string;
@@ -30,6 +32,8 @@ interface ArticleItem {
       summary: string;
       readingTimeMinutes?: number;
       coverAssetId?: string;
+      coverAlt?: string;
+      coverDecorative?: boolean;
       blocks: Array<{ id: string; type: string; data: { text: string } }>;
     } | null;
     en: {
@@ -37,6 +41,8 @@ interface ArticleItem {
       summary: string;
       readingTimeMinutes?: number;
       coverAssetId?: string;
+      coverAlt?: string;
+      coverDecorative?: boolean;
       blocks: Array<{ id: string; type: string; data: { text: string } }>;
     } | null;
   };
@@ -67,6 +73,9 @@ export function InsightsAdminManager() {
     authorTeamMemberId: 'riyadh-alzahrani',
     readingTimeMinutes: 5,
     coverAssetId: '',
+    coverAltAr: '',
+    coverAltEn: '',
+    coverDecorative: false,
     publishImmediately: true,
   });
 
@@ -114,6 +123,9 @@ export function InsightsAdminManager() {
       authorTeamMemberId: 'riyadh-alzahrani',
       readingTimeMinutes: 5,
       coverAssetId: '',
+      coverAltAr: '',
+      coverAltEn: '',
+      coverDecorative: false,
       publishImmediately: true,
     });
     setIsAddOpen(true);
@@ -134,6 +146,11 @@ export function InsightsAdminManager() {
       authorTeamMemberId: a.authorTeamMemberId || 'riyadh-alzahrani',
       readingTimeMinutes: a.revisions.ar?.readingTimeMinutes || 5,
       coverAssetId: a.revisions.ar?.coverAssetId || a.revisions.en?.coverAssetId || '',
+      coverAltAr: a.revisions.ar?.coverAlt || '',
+      coverAltEn: a.revisions.en?.coverAlt || '',
+      coverDecorative: Boolean(
+        a.revisions.ar?.coverDecorative || a.revisions.en?.coverDecorative
+      ),
       publishImmediately: a.isPublished,
     });
   };
@@ -157,6 +174,9 @@ export function InsightsAdminManager() {
           authorTeamMemberId: form.authorTeamMemberId,
           readingTimeMinutes: form.readingTimeMinutes,
           coverAssetId: form.coverAssetId,
+          coverAltAr: form.coverAltAr,
+          coverAltEn: form.coverAltEn,
+          coverDecorative: form.coverDecorative,
           publishImmediately: form.publishImmediately,
         }),
       });
@@ -192,6 +212,9 @@ export function InsightsAdminManager() {
           authorTeamMemberId: form.authorTeamMemberId,
           readingTimeMinutes: form.readingTimeMinutes,
           coverAssetId: form.coverAssetId,
+          coverAltAr: form.coverAltAr,
+          coverAltEn: form.coverAltEn,
+          coverDecorative: form.coverDecorative,
         }),
       });
       const data = await res.json();
@@ -214,7 +237,13 @@ export function InsightsAdminManager() {
       const res = await fetch(`/api/admin/insights/${editArticle.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'update-image', coverAssetId: form.coverAssetId }),
+        body: JSON.stringify({
+          action: 'update-image',
+          coverAssetId: form.coverAssetId,
+          coverAltAr: form.coverAltAr,
+          coverAltEn: form.coverAltEn,
+          coverDecorative: form.coverDecorative,
+        }),
       });
       if (!res.ok) throw new Error((await res.json()).error || 'Failed to update image');
       setEditArticle(null);
@@ -560,9 +589,33 @@ export function InsightsAdminManager() {
                   type="url"
                   dir="ltr"
                   value={form.coverAssetId}
-                  onChange={(e) => setForm({ ...form, coverAssetId: e.target.value })}
+                  onChange={(e) => {
+                    const prevUrl = form.coverAssetId.trim();
+                    const nextUrl = e.target.value;
+                    const replaced =
+                      nextUrl.trim() === '' ||
+                      (isAllowedImageOverrideUrl(prevUrl) && prevUrl !== nextUrl.trim());
+                    setForm({
+                      ...form,
+                      coverAssetId: nextUrl,
+                      ...(replaced
+                        ? { coverAltAr: '', coverAltEn: '', coverDecorative: false }
+                        : {}),
+                    });
+                  }}
                   placeholder="https://res.cloudinary.com/dhgk61npp/image/upload/..."
                   className="w-full px-3 py-2 bg-canvas border border-border rounded text-xs text-ink focus:outline-none focus:border-gold font-mono"
+                />
+
+                <ImageAltFields
+                  idPrefix="article-cover"
+                  decorative={form.coverDecorative}
+                  altAr={form.coverAltAr}
+                  altEn={form.coverAltEn}
+                  hasCustomImage={isAllowedImageOverrideUrl(form.coverAssetId.trim())}
+                  onDecorativeChange={(coverDecorative) => setForm({ ...form, coverDecorative })}
+                  onAltArChange={(coverAltAr) => setForm({ ...form, coverAltAr })}
+                  onAltEnChange={(coverAltEn) => setForm({ ...form, coverAltEn })}
                 />
               </div>
 

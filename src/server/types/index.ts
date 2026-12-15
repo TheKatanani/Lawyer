@@ -135,11 +135,15 @@ export interface TeamMemberRevision extends BaseRevision {
   spokenLanguages: string[];
   verifiedCredentials: string[];
   portraitAssetId?: string;
+  portraitAlt?: string;
+  portraitDecorative?: boolean;
 }
 
 export interface ArticleRevision extends BaseRevision {
   readingTimeMinutes?: number;
   coverAssetId?: string;
+  coverAlt?: string;
+  coverDecorative?: boolean;
 }
 
 export interface ServiceDocument extends ServiceEntity {
@@ -539,6 +543,14 @@ export interface SiteSettings {
 
   // Editable site image & emblem Cloudinary overrides
   siteImages?: Record<string, string>;
+  siteImageAlts?: Record<string, SiteImageAltEntry>;
+}
+
+export interface SiteImageAltEntry {
+  src?: string;
+  decorative?: boolean;
+  ar?: string;
+  en?: string;
 }
 
 export interface OutboxJob {

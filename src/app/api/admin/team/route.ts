@@ -66,6 +66,9 @@ export async function POST(req: NextRequest) {
       verifiedCredentialsAr = [],
       verifiedCredentialsEn = [],
       portraitAssetId,
+      portraitAltAr,
+      portraitAltEn,
+      portraitDecorative = false,
       customSlug,
       sortOrder,
       publishImmediately = false,
@@ -118,6 +121,8 @@ export async function POST(req: NextRequest) {
         ? verifiedCredentialsAr.filter(Boolean)
         : [],
       portraitAssetId: portraitAssetId?.trim() || undefined,
+      portraitAlt: portraitAltAr?.trim() || undefined,
+      portraitDecorative: Boolean(portraitDecorative),
       blocks: [{ id: 'b1', type: 'paragraph', data: { text: summaryAr?.trim() || fullNameAr.trim() } }],
       seo: {
         title: fullNameAr.trim(),
@@ -146,6 +151,8 @@ export async function POST(req: NextRequest) {
         ? verifiedCredentialsEn.filter(Boolean)
         : [],
       portraitAssetId: portraitAssetId?.trim() || undefined,
+      portraitAlt: portraitAltEn?.trim() || undefined,
+      portraitDecorative: Boolean(portraitDecorative),
       blocks: [{ id: 'b1', type: 'paragraph', data: { text: summaryEn?.trim() || fullNameEn.trim() } }],
       seo: {
         title: fullNameEn.trim(),

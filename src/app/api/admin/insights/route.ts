@@ -75,6 +75,9 @@ export async function POST(req: NextRequest) {
       authorTeamMemberId = 'riyadh-alzahrani',
       relatedServiceIds = [],
       coverAssetId,
+      coverAltAr,
+      coverAltEn,
+      coverDecorative = false,
       customSlug,
       publishImmediately = false,
     } = body;
@@ -130,6 +133,8 @@ export async function POST(req: NextRequest) {
       summary: summaryAr?.trim() || titleAr.trim(),
       readingTimeMinutes: computeArticleReadingTimeMinutes(summaryAr?.trim() || titleAr.trim(), arBlocks),
       coverAssetId: coverAssetId?.trim() || undefined,
+      coverAlt: coverAltAr?.trim() || undefined,
+      coverDecorative: Boolean(coverDecorative),
       blocks: arBlocks,
       seo: {
         title: titleAr.trim(),
@@ -151,6 +156,8 @@ export async function POST(req: NextRequest) {
       summary: summaryEn?.trim() || titleEn.trim(),
       readingTimeMinutes: computeArticleReadingTimeMinutes(summaryEn?.trim() || titleEn.trim(), enBlocks),
       coverAssetId: coverAssetId?.trim() || undefined,
+      coverAlt: coverAltEn?.trim() || undefined,
+      coverDecorative: Boolean(coverDecorative),
       blocks: enBlocks,
       seo: {
         title: titleEn.trim(),

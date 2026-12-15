@@ -74,6 +74,9 @@ export async function PATCH(
       verifiedCredentialsAr,
       verifiedCredentialsEn,
       portraitAssetId,
+      portraitAltAr,
+      portraitAltEn,
+      portraitDecorative,
       sortOrder,
       action,
     } = body;
@@ -84,7 +87,20 @@ export async function PATCH(
       if (url === null || (url && !isAllowedImageOverrideUrl(url))) {
         return NextResponse.json({ error: 'Use a valid Cloudinary image URL.' }, { status: 400 });
       }
-      await updateContentImage('teamMember', params.id, url);
+      const hasAltPayload =
+        portraitAltAr !== undefined || portraitAltEn !== undefined || portraitDecorative !== undefined;
+      await updateContentImage(
+        'teamMember',
+        params.id,
+        url,
+        hasAltPayload
+          ? {
+              ar: typeof portraitAltAr === 'string' ? portraitAltAr : undefined,
+              en: typeof portraitAltEn === 'string' ? portraitAltEn : undefined,
+              decorative: Boolean(portraitDecorative),
+            }
+          : undefined
+      );
       revalidateSiteRoutes(['/ar/team', '/en/team']);
       await appendAuditLog({
         actorUid: user.uid, actorEmail: user.email, action: 'CONTENT_IMAGE_UPDATED',
@@ -120,6 +136,9 @@ export async function PATCH(
     const enRev = enRevId ? member.revisions[enRevId] : undefined;
 
     if (arRev) {
+      const prevArPortrait = (arRev.portraitAssetId || '').trim();
+      const nextArPortrait = portraitAssetId !== undefined ? portraitAssetId.trim() : prevArPortrait;
+      const portraitChanged = portraitAssetId !== undefined && prevArPortrait !== nextArPortrait;
       if (fullNameAr) {
         arRev.fullName = fullNameAr.trim();
         arRev.title = fullNameAr.trim();
@@ -139,11 +158,24 @@ export async function PATCH(
         arRev.verifiedCredentials = Array.isArray(verifiedCredentialsAr)
           ? verifiedCredentialsAr.filter(Boolean)
           : [];
-      if (portraitAssetId !== undefined) arRev.portraitAssetId = portraitAssetId.trim() || undefined;
+      if (portraitAssetId !== undefined) arRev.portraitAssetId = nextArPortrait || undefined;
+      if (portraitAltAr !== undefined) {
+        arRev.portraitAlt = portraitAltAr.trim() || undefined;
+      } else if (portraitChanged) {
+        arRev.portraitAlt = undefined;
+      }
+      if (portraitDecorative !== undefined) {
+        arRev.portraitDecorative = Boolean(portraitDecorative);
+      } else if (portraitChanged) {
+        arRev.portraitDecorative = false;
+      }
       member.revisions[arRev.id] = arRev;
     }
 
     if (enRev) {
+      const prevEnPortrait = (enRev.portraitAssetId || '').trim();
+      const nextEnPortrait = portraitAssetId !== undefined ? portraitAssetId.trim() : prevEnPortrait;
+      const portraitChanged = portraitAssetId !== undefined && prevEnPortrait !== nextEnPortrait;
       if (fullNameEn) {
         enRev.fullName = fullNameEn.trim();
         enRev.title = fullNameEn.trim();
@@ -163,7 +195,17 @@ export async function PATCH(
         enRev.verifiedCredentials = Array.isArray(verifiedCredentialsEn)
           ? verifiedCredentialsEn.filter(Boolean)
           : [];
-      if (portraitAssetId !== undefined) enRev.portraitAssetId = portraitAssetId.trim() || undefined;
+      if (portraitAssetId !== undefined) enRev.portraitAssetId = nextEnPortrait || undefined;
+      if (portraitAltEn !== undefined) {
+        enRev.portraitAlt = portraitAltEn.trim() || undefined;
+      } else if (portraitChanged) {
+        enRev.portraitAlt = undefined;
+      }
+      if (portraitDecorative !== undefined) {
+        enRev.portraitDecorative = Boolean(portraitDecorative);
+      } else if (portraitChanged) {
+        enRev.portraitDecorative = false;
+      }
       member.revisions[enRev.id] = enRev;
     }
 
