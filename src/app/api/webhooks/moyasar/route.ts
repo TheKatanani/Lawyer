@@ -11,15 +11,19 @@ import {
   settleInvoiceInTransaction,
   verifyMoyasarPaymentBinding,
 } from '@/server/payments/confirmation';
-import { fetchMoyasarPayment, PaymentVerificationError } from '@/server/payments/moyasar';
+import {
+  fetchMoyasarPayment,
+  isPaymentsEnabled,
+  PaymentVerificationError,
+} from '@/server/payments/moyasar';
 import { checkRateLimit, getClientIp } from '@/server/security/rate-limit';
 
 export const runtime = 'nodejs';
 
 function timingSafeSecretCheck(givenSecret: string, expectedSecret: string): boolean {
   try {
-    const givenBuf = Buffer.from(givenSecret);
-    const expectedBuf = Buffer.from(expectedSecret);
+    const givenBuf = Buffer.from(givenSecret, 'utf8');
+    const expectedBuf = Buffer.from(expectedSecret, 'utf8');
     if (givenBuf.length !== expectedBuf.length) return false;
     return crypto.timingSafeEqual(givenBuf, expectedBuf);
   } catch {
@@ -40,7 +44,23 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const configuredSecret = process.env.MOYASAR_WEBHOOK_SECRET;
+    // 2. Fail closed immediately when online payments are disabled
+    if (!isPaymentsEnabled()) {
+      return NextResponse.json(
+        { error: 'Online payments are currently disabled.' },
+        { status: 503 }
+      );
+    }
+
+    // 3. Require configured webhook shared secret (fail closed if missing/blank)
+    const configuredSecret = process.env.MOYASAR_WEBHOOK_SECRET?.trim();
+    if (!configuredSecret) {
+      return NextResponse.json(
+        { error: 'Webhook verification is not configured.' },
+        { status: 503 }
+      );
+    }
+
     const raw = await req.text();
 
     if (Buffer.byteLength(raw) > 64000) {
@@ -54,12 +74,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
     }
 
-    // 2. Constant-time signature / secret verification
-    if (configuredSecret && event.secret_token) {
-      const isValid = timingSafeSecretCheck(event.secret_token, configuredSecret);
-      if (!isValid) {
-        return NextResponse.json({ error: 'Unauthorized webhook request' }, { status: 401 });
-      }
+    if (!event || typeof event !== 'object' || Array.isArray(event)) {
+      return NextResponse.json({ error: 'Invalid webhook payload' }, { status: 400 });
+    }
+
+    // 4. Constant-time Moyasar secret_token verification (reject missing, non-string, empty, or mismatched tokens)
+    const givenSecret = typeof event.secret_token === 'string' ? event.secret_token : '';
+    if (!givenSecret || !timingSafeSecretCheck(givenSecret, configuredSecret)) {
+      return NextResponse.json({ error: 'Unauthorized webhook request' }, { status: 401 });
     }
 
     if (event.type !== 'payment_paid' && event.type !== 'payment_captured') {

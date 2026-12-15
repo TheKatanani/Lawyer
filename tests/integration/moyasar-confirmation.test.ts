@@ -863,4 +863,178 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
     expect(adminStatusJson.status.state).toBe('paid');
     expect(adminStatusJson.status.receipt.paymentId).toBe('pay_bound_1');
   });
+
+  it('stops webhook processing with zero provider calls or DB writes when payments are disabled', async () => {
+    const consult = makeSyntheticConsultation({
+      paymentStatus: 'pending',
+      paymentAttemptState: 'pending',
+      paymentIntentId: 'pi_disabled_wh_1',
+      pendingPaymentId: 'pay_disabled_wh_1',
+    });
+    const invoice = makeSyntheticInvoice({
+      status: 'unpaid',
+      paymentState: 'pending',
+      paymentIntentId: 'pi_disabled_inv_1',
+      pendingPaymentId: 'pay_disabled_inv_1',
+    });
+    await saveConsultation(consult);
+    await savePaymentRequest(invoice);
+    createdConsultationIds.push(consult.id);
+    createdInvoiceIds.push(invoice.id);
+
+    const origFetch = globalThis.fetch.bind(globalThis);
+    let moyasarFetchCalls = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('moyasar.com')) {
+        moyasarFetchCalls += 1;
+        return new Response(JSON.stringify({}), { status: 200 });
+      }
+      return origFetch(input, init);
+    });
+
+    process.env.PAYMENTS_ENABLED = 'false';
+
+    const consultRes = await handleMoyasarWebhook(
+      new NextRequest('http://localhost:3000/api/webhooks/moyasar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.9.0.1' },
+        body: JSON.stringify({
+          type: 'payment_paid',
+          secret_token: 'wh_test_mock_secret',
+          data: { id: 'pay_disabled_wh_1', metadata: { consultationId: consult.id } },
+        }),
+      })
+    );
+    expect(consultRes.status).toBe(503);
+
+    const invoiceRes = await handleMoyasarWebhook(
+      new NextRequest('http://localhost:3000/api/webhooks/moyasar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.9.0.2' },
+        body: JSON.stringify({
+          type: 'payment_paid',
+          secret_token: 'wh_test_mock_secret',
+          data: { id: 'pay_disabled_inv_1', metadata: { token: invoice.token, requestId: invoice.id } },
+        }),
+      })
+    );
+    expect(invoiceRes.status).toBe(503);
+    expect(moyasarFetchCalls).toBe(0);
+
+    const savedConsult = await getConsultationById(consult.id);
+    const savedInvoice = await getPaymentRequestById(invoice.id);
+    expect(savedConsult?.paymentStatus).toBe('pending');
+    expect(savedConsult?.status).toBe('pending');
+    expect(savedConsult?.history).toHaveLength(0);
+    expect(savedInvoice?.status).toBe('unpaid');
+    expect(savedInvoice?.paymentState).toBe('pending');
+  });
+
+  it('fails closed when webhook secret is missing or event secret_token cannot be authenticated', async () => {
+    const consult = makeSyntheticConsultation({
+      paymentStatus: 'pending',
+      paymentAttemptState: 'pending',
+      paymentIntentId: 'pi_auth_wh_1',
+      pendingPaymentId: 'pay_auth_wh_1',
+    });
+    await saveConsultation(consult);
+    createdConsultationIds.push(consult.id);
+
+    const origFetch = globalThis.fetch.bind(globalThis);
+    let moyasarFetchCalls = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('moyasar.com')) {
+        moyasarFetchCalls += 1;
+        return new Response(
+          JSON.stringify({
+            id: 'pay_auth_wh_1',
+            status: 'paid',
+            amount: 50000,
+            currency: 'SAR',
+            metadata: { consultationId: consult.id },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return origFetch(input, init);
+    });
+
+    // 1. Missing or blank MOYASAR_WEBHOOK_SECRET fails closed (503) even with matching/nonempty payload
+    for (const secretVal of [undefined, '', '   ']) {
+      if (secretVal === undefined) {
+        delete process.env.MOYASAR_WEBHOOK_SECRET;
+      } else {
+        process.env.MOYASAR_WEBHOOK_SECRET = secretVal;
+      }
+      const res = await handleMoyasarWebhook(
+        new NextRequest('http://localhost:3000/api/webhooks/moyasar', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.9.1.1' },
+          body: JSON.stringify({
+            type: 'payment_paid',
+            secret_token: 'wh_test_mock_secret',
+            data: { id: 'pay_auth_wh_1', metadata: { consultationId: consult.id } },
+          }),
+        })
+      );
+      expect(res.status).toBe(503);
+    }
+
+    // 2. Configured secret rejects omitted, empty, non-string, and wrong secret_token with 401
+    process.env.MOYASAR_WEBHOOK_SECRET = 'wh_test_mock_secret';
+    const invalidAuthBodies = [
+      { type: 'payment_paid', data: { id: 'pay_auth_wh_1', metadata: { consultationId: consult.id } } },
+      { type: 'payment_paid', secret_token: '', data: { id: 'pay_auth_wh_1', metadata: { consultationId: consult.id } } },
+      { type: 'payment_paid', secret_token: null, data: { id: 'pay_auth_wh_1', metadata: { consultationId: consult.id } } },
+      { type: 'payment_paid', secret_token: 12345, data: { id: 'pay_auth_wh_1', metadata: { consultationId: consult.id } } },
+      { type: 'payment_paid', secret_token: 'wrong_secret', data: { id: 'pay_auth_wh_1', metadata: { consultationId: consult.id } } },
+      { type: 'webhook_verification', data: { verification_code: '482913' } },
+    ];
+    for (let i = 0; i < invalidAuthBodies.length; i++) {
+      const res = await handleMoyasarWebhook(
+        new NextRequest('http://localhost:3000/api/webhooks/moyasar', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-forwarded-for': `10.9.2.${i + 1}` },
+          body: JSON.stringify(invalidAuthBodies[i]),
+        })
+      );
+      expect(res.status).toBe(401);
+    }
+
+    // 3. Non-object JSON payloads reject cleanly with 400
+    for (const badRaw of ['null', '[]']) {
+      const res = await handleMoyasarWebhook(
+        new NextRequest('http://localhost:3000/api/webhooks/moyasar', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.9.3.1' },
+          body: badRaw,
+        })
+      );
+      expect(res.status).toBe(400);
+    }
+
+    // 4. Authenticated webhook_verification succeeds cleanly without hitting Moyasar or DB
+    const verifyEventRes = await handleMoyasarWebhook(
+      new NextRequest('http://localhost:3000/api/webhooks/moyasar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.9.4.1' },
+        body: JSON.stringify({
+          type: 'webhook_verification',
+          secret_token: 'wh_test_mock_secret',
+          data: { verification_code: '482913' },
+        }),
+      })
+    );
+    expect(verifyEventRes.status).toBe(200);
+    const verifyEventJson = await verifyEventRes.json();
+    expect(verifyEventJson).toEqual({ ok: true, ignoredType: 'webhook_verification' });
+
+    expect(moyasarFetchCalls).toBe(0);
+    const untouched = await getConsultationById(consult.id);
+    expect(untouched?.paymentStatus).toBe('pending');
+    expect(untouched?.status).toBe('pending');
+    expect(untouched?.history).toHaveLength(0);
+  });
 });
