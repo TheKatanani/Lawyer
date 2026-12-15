@@ -1,7 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ServiceEntity } from '@/server/types';
+import {
+  ConfirmDeleteDialog,
+  formatAdminDeleteErrorAr,
+} from '@/components/admin/ConfirmDeleteDialog';
 import {
   CheckCircle2,
   AlertCircle,
@@ -31,6 +35,10 @@ export function ServicesAdminManager({ initialServices, canPublish, actorUid }: 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingServiceId, setEditingServiceId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ServiceEntity | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const deletingRef = useRef(false);
 
   // Form Fields
   const [titleAr, setTitleAr] = useState('');
@@ -168,16 +176,51 @@ export function ServicesAdminManager({ initialServices, canPublish, actorUid }: 
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('هل أنت متأكد من حذف هذه الخدمة بالكامل من الموقع وقاعدة البيانات؟')) return;
+  const getServiceDisplayTitle = (s: ServiceEntity): string => {
+    const doc = s as ServiceEntity & { revisions?: Record<string, { title?: string }> };
+    const arRevId =
+      s.locales?.ar?.publishedRevisionId ||
+      s.locales?.ar?.approvedRevisionId ||
+      s.locales?.ar?.draftRevisionId;
+    const enRevId =
+      s.locales?.en?.publishedRevisionId ||
+      s.locales?.en?.approvedRevisionId ||
+      s.locales?.en?.draftRevisionId;
+    const arTitle = arRevId ? doc.revisions?.[arRevId]?.title?.trim() : '';
+    const enTitle = enRevId ? doc.revisions?.[enRevId]?.title?.trim() : '';
+    return arTitle || enTitle || s.id;
+  };
+
+  const openDeleteDialog = (service: ServiceEntity) => {
+    setDeleteError(null);
+    setDeleteTarget(service);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || deletingRef.current) return;
+    deletingRef.current = true;
+    setDeleting(true);
+    setDeleteError(null);
     try {
-      const res = await fetch(`/api/admin/services/${id}`, { method: 'DELETE' });
-      if (res.ok) {
-        setMessage({ text: 'تم حذف الخدمة بنجاح.', type: 'success' });
-        await fetchServices();
+      const res = await fetch(`/api/admin/services/${deleteTarget.id}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const errMsg = formatAdminDeleteErrorAr('الخدمة', res.status);
+        setDeleteError(errMsg);
+        setMessage({ text: errMsg, type: 'danger' });
+        return;
       }
+
+      setDeleteTarget(null);
+      setMessage({ text: 'تم حذف الخدمة نهائياً وسحبها من العرض العام.', type: 'success' });
+      await fetchServices();
     } catch (err) {
       console.error(err);
+      const errMsg = formatAdminDeleteErrorAr('الخدمة');
+      setDeleteError(errMsg);
+      setMessage({ text: errMsg, type: 'danger' });
+    } finally {
+      deletingRef.current = false;
+      setDeleting(false);
     }
   };
 
@@ -357,9 +400,10 @@ export function ServicesAdminManager({ initialServices, canPublish, actorUid }: 
                         {/* Delete Button */}
                         <button
                           type="button"
-                          onClick={() => handleDelete(s.id)}
+                          onClick={() => openDeleteDialog(s)}
                           className="p-1.5 text-muted hover:text-danger rounded transition-colors"
                           title="حذف الخدمة"
+                          aria-label={`حذف الخدمة ${getServiceDisplayTitle(s)}`}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -714,6 +758,32 @@ export function ServicesAdminManager({ initialServices, canPublish, actorUid }: 
           </div>
         </div>
       )}
+
+      <ConfirmDeleteDialog
+        open={Boolean(deleteTarget)}
+        title="تأكيد حذف الخدمة نهائياً"
+        description={
+          deleteTarget ? (
+            <>
+              <p>
+                هل أنت متأكد من رغبتك في حذف خدمة{' '}
+                <strong className="text-ink font-bold">«{getServiceDisplayTitle(deleteTarget)}»</strong>{' '}
+                <span dir="ltr" className="font-mono text-[11px]">({deleteTarget.id})</span> نهائياً؟
+              </p>
+              <p>
+                الحذف إجراء نهائي لا يمكن التراجع عنه، وسيتم سحب الخدمة وإلغاء نشرها فوراً من الموقع العام بالعربية والإنجليزية.
+              </p>
+            </>
+          ) : null
+        }
+        error={deleteError}
+        deleting={deleting}
+        onCancel={() => {
+          setDeleteTarget(null);
+          setDeleteError(null);
+        }}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 }

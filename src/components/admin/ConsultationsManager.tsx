@@ -23,6 +23,10 @@ import {
 } from 'lucide-react';
 import { ConsultationRequest, ConsultationStatus } from '@/server/types';
 import {
+  ConfirmDeleteDialog,
+  formatAdminDeleteErrorAr,
+} from '@/components/admin/ConfirmDeleteDialog';
+import {
   ConsultationDrawerEntry,
   SCHEDULING_FIELD_LABELS_AR,
   SchedulingFieldKey,
@@ -109,6 +113,9 @@ export function ConsultationsManager({
   // Processing state
   const [savingAction, setSavingAction] = useState<'scheduling' | 'note' | 'status' | 'delete' | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [listSuccessMsg, setListSuccessMsg] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ConsultationRequest | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const saving = savingAction !== null;
 
@@ -117,6 +124,7 @@ export function ConsultationsManager({
   const latestSaveSeqRef = useRef(0);
   const latestAppliedPollSeqRef = useRef(0);
   const inFlightSaveCountRef = useRef(0);
+  const deletingRef = useRef(false);
   const selectedIdRef = useRef<string | null>(null);
   selectedIdRef.current = selectedId;
 
@@ -516,24 +524,47 @@ export function ConsultationsManager({
     }
   };
 
-  const handleDeleteConsultation = async (id: string) => {
-    if (!confirm('هل أنت متأكد من حذف هذا السجل نهائياً؟')) return;
+  const openDeleteDialog = (item: ConsultationRequest) => {
+    setDeleteError(null);
+    setDeleteTarget(item);
+  };
+
+  const handleConfirmDeleteConsultation = async () => {
+    if (!deleteTarget || deletingRef.current || saving) return;
+    const target = deleteTarget;
+    deletingRef.current = true;
     setSavingAction('delete');
-    setEntryFeedback(id, { error: null, success: null });
+    setDeleteError(null);
+    setEntryFeedback(target.id, { error: null, success: null });
     inFlightSaveCountRef.current += 1;
     latestSaveSeqRef.current = ++seqRef.current;
     try {
-      const res = await fetch(`/api/admin/consultations/${id}`, { method: 'DELETE' });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'فشل حذف السجل');
-      setConsultations((prev) => prev.filter((c) => c.id !== id));
-      closeDrawerAndDiscard(id);
-    } catch (err: any) {
-      setEntryFeedback(id, {
-        error: err.message || 'حدث خطأ أثناء الحذف',
+      const res = await fetch(`/api/admin/consultations/${target.id}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const errMsg = formatAdminDeleteErrorAr('طلب الاستشارة', res.status);
+        setDeleteError(errMsg);
+        setEntryFeedback(target.id, {
+          error: errMsg,
+          success: null,
+        });
+        return;
+      }
+
+      await refreshList(true);
+      setConsultations((prev) => prev.filter((c) => c.id !== target.id));
+      setDeleteTarget(null);
+      closeDrawerAndDiscard(target.id);
+      setListSuccessMsg(`تم حذف طلب الاستشارة ${target.reference} نهائياً.`);
+    } catch (err) {
+      console.error('Failed to delete consultation', err);
+      const errMsg = formatAdminDeleteErrorAr('طلب الاستشارة');
+      setDeleteError(errMsg);
+      setEntryFeedback(target.id, {
+        error: errMsg,
         success: null,
       });
     } finally {
+      deletingRef.current = false;
       latestSaveSeqRef.current = ++seqRef.current;
       inFlightSaveCountRef.current = Math.max(0, inFlightSaveCountRef.current - 1);
       setSavingAction(null);
@@ -690,6 +721,27 @@ export function ConsultationsManager({
           </select>
         </div>
       </div>
+
+      {/* List-level confirmation banner (after confirmed deletion closes drawer) */}
+      {listSuccessMsg && (
+        <div
+          role="status"
+          className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-sm flex items-center justify-between gap-2 text-xs text-emerald-800"
+        >
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+            <span>{listSuccessMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setListSuccessMsg(null)}
+            className="text-emerald-700 hover:text-emerald-900 p-0.5"
+            aria-label="إغلاق الإشعار"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Consultations List */}
       <div className="bg-surface border border-border rounded-sm shadow-xs overflow-hidden">
@@ -1341,7 +1393,7 @@ export function ConsultationsManager({
                 <button
                   type="button"
                   disabled={saving}
-                  onClick={() => handleDeleteConsultation(serverItem.id)}
+                  onClick={() => openDeleteDialog(serverItem)}
                   className="px-3 py-2 bg-canvas border border-danger/40 text-danger rounded text-xs font-semibold hover:bg-danger/10 transition-colors disabled:opacity-50"
                 >
                   حذف السجل
@@ -1358,6 +1410,34 @@ export function ConsultationsManager({
           </div>
         </div>
       )}
+
+      <ConfirmDeleteDialog
+        open={Boolean(deleteTarget)}
+        title="تأكيد حذف طلب الاستشارة نهائياً"
+        description={
+          deleteTarget ? (
+            <>
+              <p>
+                هل أنت متأكد من رغبتك في حذف طلب الاستشارة{' '}
+                <strong dir="ltr" className="font-mono text-ink font-bold">
+                  {deleteTarget.reference}
+                </strong>{' '}
+                ({deleteTarget.fullName}) نهائياً؟
+              </p>
+              <p>
+                الحذف إجراء نهائي لا يمكن التراجع عنه، وسيتم إزالة السجل بالكامل من قاعدة البيانات.
+              </p>
+            </>
+          ) : null
+        }
+        error={deleteError}
+        deleting={savingAction === 'delete'}
+        onCancel={() => {
+          setDeleteTarget(null);
+          setDeleteError(null);
+        }}
+        onConfirm={handleConfirmDeleteConsultation}
+      />
     </div>
   );
 }
