@@ -77,7 +77,7 @@ describe('Consultation Drawer Scoped Save API Integration', () => {
         meetingType: 'online',
         meetingLink: 'https://meet.google.com/drawer-test',
       }),
-      { params: { id: consultationId } }
+      { params: Promise.resolve({ id: consultationId }) }
     );
 
     expect(res.status).toBe(200);
@@ -109,7 +109,7 @@ describe('Consultation Drawer Scoped Save API Integration', () => {
       makePatchRequest({
         noteText: 'تم التواصل المبدئي عبر الهاتف بانتظار تأكيد العميل.',
       }),
-      { params: { id: consultationId } }
+      { params: Promise.resolve({ id: consultationId }) }
     );
 
     expect(res.status).toBe(200);
@@ -128,23 +128,23 @@ describe('Consultation Drawer Scoped Save API Integration', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ noteText: 'No session' }),
     });
-    expect((await handlePatchConsultation(unauthReq, { params: { id: consultationId } })).status).toBe(401);
+    expect((await handlePatchConsultation(unauthReq, { params: Promise.resolve({ id: consultationId }) })).status).toBe(401);
 
     expect(
       (await handlePatchConsultation(makePatchRequest({ noteText: 'Editor blocked' }, 'editor'), {
-        params: { id: consultationId },
+        params: Promise.resolve({ id: consultationId }),
       })).status
     ).toBe(403);
 
     const badDateRes = await handlePatchConsultation(
       makePatchRequest({ scheduledAt: 'not-a-valid-date' }),
-      { params: { id: consultationId } }
+      { params: Promise.resolve({ id: consultationId }) }
     );
     expect(badDateRes.status).toBe(400);
 
     const confirmMissingRes = await handlePatchConsultation(
       makePatchRequest({ status: 'confirmed' }),
-      { params: { id: consultationId } }
+      { params: Promise.resolve({ id: consultationId }) }
     );
     expect(confirmMissingRes.status).toBe(400);
   });

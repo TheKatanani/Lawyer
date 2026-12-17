@@ -140,7 +140,7 @@ describe('Release Blocker Batch 3: Bilingual Image Alt Persistence, Replacement 
         headers: { 'Content-Type': 'application/json', Cookie: superCookie },
         body: JSON.stringify({ action: 'update-image', coverAssetId: URL_2 }),
       }),
-      { params: { id: 'fixture-alt-article' } }
+      { params: Promise.resolve({ id: 'fixture-alt-article' }) }
     );
     expect(imgPatch.status).toBe(200);
 
@@ -161,7 +161,7 @@ describe('Release Blocker Batch 3: Bilingual Image Alt Persistence, Replacement 
           coverDecorative: true,
         }),
       }),
-      { params: { id: 'fixture-alt-article' } }
+      { params: Promise.resolve({ id: 'fixture-alt-article' }) }
     );
     expect(decoPatch.status).toBe(200);
     const enProjDeco = await getPublishedProjection('article', 'fixture-alt-article', 'en');
@@ -213,7 +213,7 @@ describe('Release Blocker Batch 3: Bilingual Image Alt Persistence, Replacement 
         headers: { 'Content-Type': 'application/json', Cookie: superCookie },
         body: JSON.stringify({ portraitAssetId: URL_2 }),
       }),
-      { params: { id: 'fixture-alt-lawyer' } }
+      { params: Promise.resolve({ id: 'fixture-alt-lawyer' }) }
     );
     expect(patchRes.status).toBe(200);
 

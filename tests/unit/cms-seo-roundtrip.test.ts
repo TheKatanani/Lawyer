@@ -84,7 +84,7 @@ describe('SEO, llms.txt, CMS Persistence & Consultations Ordering', () => {
         deliverablesAr: ['مخرج محدث للاختبار'],
       }),
     });
-    const patchRes = await handlePatchService(patchReq, { params: { id: firstSvc.id } });
+    const patchRes = await handlePatchService(patchReq, { params: Promise.resolve({ id: firstSvc.id }) });
     expect(patchRes.status).toBe(200);
     const updatedProj = await getPublishedProjection('service', firstSvc.id, 'ar');
     expect(updatedProj?.metadata?.deliverables).toEqual(['مخرج محدث للاختبار']);

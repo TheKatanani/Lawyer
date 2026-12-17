@@ -34,7 +34,6 @@ import {
   Check,
   RefreshCw,
 } from 'lucide-react';
-import { ScrollReveal } from '@/components/ui/ScrollReveal';
 
 interface ServiceOption {
   id: string;
@@ -124,6 +123,7 @@ export function ConsultationForm({
   // UI state
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [invalidField, setInvalidField] = useState<string | null>(null);
   const [savedData, setSavedData] = useState<{
     reference: string;
     whatsappUrl: string;
@@ -518,13 +518,17 @@ export function ConsultationForm({
     };
   }, [consultationResult, isAr, savedData, searchParams]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError(null);
+    setInvalidField(null);
+    const form = e.currentTarget;
 
     // Validation
     if (!fullName.trim() || fullName.trim().length < 2) {
       setError(isAr ? 'يرجى إدخال الاسم الكامل بشكل صحيح' : 'Please enter your full name');
+      setInvalidField('fullName');
+      form.querySelector<HTMLInputElement>('#fullName')?.focus();
       return;
     }
 
@@ -533,6 +537,8 @@ export function ConsultationForm({
       countryCode !== '+1' && rawDigits.startsWith('0') ? rawDigits.slice(1) : rawDigits;
     if (!cleanDigits || cleanDigits.length < 7) {
       setError(isAr ? 'يرجى إدخال رقم هاتف واتساب صالح' : 'Please enter a valid WhatsApp phone number');
+      setInvalidField('phone');
+      form.querySelector<HTMLInputElement>('#phone')?.focus();
       return;
     }
 
@@ -562,7 +568,10 @@ export function ConsultationForm({
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.error || messages.failure);
+        setError(response.status === 429
+          ? (isAr ? 'يرجى الانتظار قليلاً قبل المحاولة مجدداً.' : 'Please wait a moment before trying again.')
+          : messages.failure);
+        return;
       }
 
       if (
@@ -608,8 +617,8 @@ export function ConsultationForm({
           window.location.assign(data.whatsappUrl);
         }
       }
-    } catch (err: any) {
-      setError(err.message || messages.failure);
+    } catch {
+      setError(messages.failure);
     } finally {
       setLoading(false);
     }
@@ -1143,20 +1152,18 @@ export function ConsultationForm({
   return (
     <div className="max-w-xl mx-auto space-y-8">
       {/* Title & Introduction (No large hero) */}
-      <ScrollReveal direction="up">
-        <div className="space-y-2 text-start">
-          <h1 className="font-heading-ar font-bold text-3xl sm:text-4xl text-ink tracking-tight">
-            {messages.title}
-          </h1>
-          <p className="text-sm sm:text-base text-muted leading-relaxed">
-            {messages.explanation}
-          </p>
-        </div>
-      </ScrollReveal>
+      <div className="space-y-2 text-start">
+        <h1 className="font-heading-ar font-bold text-3xl sm:text-4xl text-ink tracking-tight">
+          {messages.title}
+        </h1>
+        <p className="text-sm sm:text-base text-muted leading-relaxed">
+          {messages.explanation}
+        </p>
+      </div>
 
       {/* Inline Error Notice */}
-      {error && (
-        <div className="p-4 bg-danger/10 border border-danger/30 rounded-sm flex items-start gap-3 text-xs text-danger">
+      {error && !invalidField && (
+        <div id="consultation-form-error" role="alert" className="p-4 bg-danger/10 border border-danger/30 rounded-sm flex items-start gap-3 text-xs text-danger">
           <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
           <div className="space-y-1">
             <span className="font-bold block">{messages.failure}</span>
@@ -1166,20 +1173,19 @@ export function ConsultationForm({
       )}
 
       {/* Form Container */}
-      <ScrollReveal direction="up" delay={150}>
-        <form onSubmit={handleSubmit} className="bg-surface border border-border rounded-sm p-6 sm:p-8 shadow-xs hover:border-gold/50 transition-colors space-y-6">
-          {/* Anti-spam honeypot (hidden from human visitors) */}
-          <div className="hidden" aria-hidden="true">
-            <input
-              id="consultation-honeypot"
-              aria-label="Leave this field empty"
-              type="text"
-              tabIndex={-1}
-              autoComplete="off"
-              value={botField}
-              onChange={(e) => setBotField(e.target.value)}
-            />
-          </div>
+      <form noValidate onSubmit={handleSubmit} className="bg-surface border border-border rounded-sm p-6 sm:p-8 shadow-xs hover:border-gold/50 transition-colors space-y-6">
+        {/* Anti-spam honeypot (hidden from human visitors) */}
+        <div className="hidden" aria-hidden="true">
+          <input
+            id="consultation-honeypot"
+            aria-label="Leave this field empty"
+            type="text"
+            tabIndex={-1}
+            autoComplete="off"
+            value={botField}
+            onChange={(e) => setBotField(e.target.value)}
+          />
+        </div>
 
         {/* 1. Full Name (Required) */}
         <div className="space-y-2">
@@ -1189,6 +1195,8 @@ export function ConsultationForm({
           <div className="relative">
             <input
               id="fullName"
+              aria-invalid={invalidField === 'fullName' || undefined}
+              aria-describedby={invalidField === 'fullName' ? 'fullName-error' : undefined}
               name="fullName"
               type="text"
               required
@@ -1200,6 +1208,9 @@ export function ConsultationForm({
             />
             <User className="w-4 h-4 text-muted absolute end-3.5 top-3.5 pointer-events-none" />
           </div>
+          {invalidField === 'fullName' && error && (
+            <p id="fullName-error" role="alert" className="text-xs font-semibold text-danger">{error}</p>
+          )}
         </div>
 
         {/* 2. WhatsApp Number (Required, with country code selector) */}
@@ -1272,6 +1283,8 @@ export function ConsultationForm({
             <div className="relative flex-1">
               <input
                 id="phone"
+                aria-invalid={invalidField === 'phone' || undefined}
+                aria-describedby={invalidField === 'phone' ? 'phone-error' : undefined}
                 name="phone"
                 type="tel"
                 inputMode="tel"
@@ -1284,6 +1297,9 @@ export function ConsultationForm({
               <Phone className="w-4 h-4 text-muted absolute end-3.5 top-3.5 pointer-events-none" />
             </div>
           </div>
+          {invalidField === 'phone' && error && (
+            <p id="phone-error" role="alert" className="text-xs font-semibold text-danger">{error}</p>
+          )}
           <span className="text-[11px] text-muted block">
             {isAr ? 'سيتم استخدام هذا الرقم لمتابعة ترتيب الموعد عبر واتساب.' : 'Used to arrange your consultation time directly on WhatsApp.'}
           </span>
@@ -1460,7 +1476,6 @@ export function ConsultationForm({
           <span>{messages.privacyNotice}</span>
         </div>
       </form>
-      </ScrollReveal>
 
       {serviceSheetOpen &&
         typeof document !== 'undefined' &&

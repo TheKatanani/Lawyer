@@ -63,7 +63,7 @@ describe('Release Blocker Batch 1: Services & Consultations Deletion', () => {
       headers: { Cookie: inquiryCookie },
     });
     const deniedRes = await handleDeleteService(deniedReq, {
-      params: { id: 'fixture-delete-service' },
+      params: Promise.resolve({ id: 'fixture-delete-service' }),
     });
     expect(deniedRes.status).toBe(403);
     expect(await getServiceDoc('fixture-delete-service')).not.toBeNull();
@@ -73,7 +73,7 @@ describe('Release Blocker Batch 1: Services & Consultations Deletion', () => {
       method: 'DELETE',
     });
     const unauthRes = await handleDeleteService(unauthReq, {
-      params: { id: 'fixture-delete-service' },
+      params: Promise.resolve({ id: 'fixture-delete-service' }),
     });
     expect(unauthRes.status).toBe(401);
     expect(await getServiceDoc('fixture-delete-service')).not.toBeNull();
@@ -84,7 +84,7 @@ describe('Release Blocker Batch 1: Services & Consultations Deletion', () => {
       headers: { Cookie: superCookie },
     });
     const deleteRes = await handleDeleteService(deleteReq, {
-      params: { id: 'fixture-delete-service' },
+      params: Promise.resolve({ id: 'fixture-delete-service' }),
     });
     expect(deleteRes.status).toBe(200);
 
@@ -139,7 +139,7 @@ describe('Release Blocker Batch 1: Services & Consultations Deletion', () => {
         { method: 'DELETE', headers: { Cookie: cookie } }
       );
       const deniedRes = await handleDeleteConsultation(deniedReq, {
-        params: { id: syntheticConsultation.id },
+        params: Promise.resolve({ id: syntheticConsultation.id }),
       });
       expect(deniedRes.status, `${label} must be denied 403`).toBe(403);
       expect(await getConsultationById(syntheticConsultation.id)).not.toBeNull();
@@ -151,7 +151,7 @@ describe('Release Blocker Batch 1: Services & Consultations Deletion', () => {
       { method: 'DELETE', headers: { Cookie: superCookie } }
     );
     const deleteRes = await handleDeleteConsultation(deleteReq, {
-      params: { id: syntheticConsultation.id },
+      params: Promise.resolve({ id: syntheticConsultation.id }),
     });
     expect(deleteRes.status).toBe(200);
 

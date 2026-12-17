@@ -125,3 +125,9 @@
     border-color: #d4d4d8 !important;
   }
 }
+
+/* Mixed Latin/Arabic credentials use fonts with joining Arabic glyphs. */
+.credential-text {
+  font-family: var(--font-manrope), var(--font-ibm-plex), sans-serif;
+  letter-spacing: normal;
+}

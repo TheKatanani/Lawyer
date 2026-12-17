@@ -60,7 +60,7 @@ describe('CMS Admin Full CRUD Integration Suite', () => {
         titleAr: 'قضايا الإفلاس وإعادة التنظيم المالي المحدثة',
       }),
     });
-    const patchRes = await handlePatchService(patchReq, { params: { id: serviceId } });
+    const patchRes = await handlePatchService(patchReq, { params: Promise.resolve({ id: serviceId }) });
     expect(patchRes.status).toBe(200);
 
     // Delete
@@ -68,7 +68,7 @@ describe('CMS Admin Full CRUD Integration Suite', () => {
       method: 'DELETE',
       headers: { Cookie: authCookie },
     });
-    const deleteRes = await handleDeleteService(deleteReq, { params: { id: serviceId } });
+    const deleteRes = await handleDeleteService(deleteReq, { params: Promise.resolve({ id: serviceId }) });
     expect(deleteRes.status).toBe(200);
     expect(await getServiceDoc(serviceId)).toBeNull();
     expect(await getPublishedProjection('service', serviceId, 'ar')).toBeNull();
@@ -116,7 +116,7 @@ describe('CMS Admin Full CRUD Integration Suite', () => {
         positionTitleAr: 'شريك أول - الحوكمة والاندماج',
       }),
     });
-    const patchRes = await handlePatchTeam(patchReq, { params: { id: memberId } });
+    const patchRes = await handlePatchTeam(patchReq, { params: Promise.resolve({ id: memberId }) });
     expect(patchRes.status).toBe(200);
 
     // Delete
@@ -124,7 +124,7 @@ describe('CMS Admin Full CRUD Integration Suite', () => {
       method: 'DELETE',
       headers: { Cookie: authCookie },
     });
-    const deleteRes = await handleDeleteTeam(deleteReq, { params: { id: memberId } });
+    const deleteRes = await handleDeleteTeam(deleteReq, { params: Promise.resolve({ id: memberId }) });
     expect(deleteRes.status).toBe(200);
     expect(await getTeamMemberDoc(memberId)).toBeNull();
   });
@@ -164,7 +164,7 @@ describe('CMS Admin Full CRUD Integration Suite', () => {
       headers: { 'Content-Type': 'application/json', Cookie: authCookie },
       body: JSON.stringify({ action: 'unpublish' }),
     });
-    const unpubRes = await handlePatchInsight(unpubReq, { params: { id: articleId } });
+    const unpubRes = await handlePatchInsight(unpubReq, { params: Promise.resolve({ id: articleId }) });
     expect(unpubRes.status).toBe(200);
     expect(await getPublishedProjection('article', articleId, 'ar')).toBeNull();
 
@@ -173,7 +173,7 @@ describe('CMS Admin Full CRUD Integration Suite', () => {
       method: 'DELETE',
       headers: { Cookie: authCookie },
     });
-    const deleteRes = await handleDeleteInsight(deleteReq, { params: { id: articleId } });
+    const deleteRes = await handleDeleteInsight(deleteReq, { params: Promise.resolve({ id: articleId }) });
     expect(deleteRes.status).toBe(200);
     expect(await getArticleDoc(articleId)).toBeNull();
   });
@@ -201,7 +201,7 @@ describe('CMS Admin Full CRUD Integration Suite', () => {
       headers: { 'Content-Type': 'application/json', Cookie: authCookie },
       body: JSON.stringify({ role: 'editor', isActive: false }),
     });
-    const patchRes = await handlePatchAdmin(patchReq, { params: { id: admin.uid } });
+    const patchRes = await handlePatchAdmin(patchReq, { params: Promise.resolve({ id: admin.uid }) });
     expect(patchRes.status).toBe(200);
     const updatedAdmin = await getAdminByUid(admin.uid);
     expect(updatedAdmin?.role).toBe('editor');
@@ -212,7 +212,7 @@ describe('CMS Admin Full CRUD Integration Suite', () => {
       method: 'DELETE',
       headers: { Cookie: authCookie },
     });
-    const selfDeleteRes = await handleDeleteAdmin(selfDeleteReq, { params: { id: 'admin-rma-01' } });
+    const selfDeleteRes = await handleDeleteAdmin(selfDeleteReq, { params: Promise.resolve({ id: 'admin-rma-01' }) });
     expect(selfDeleteRes.status).toBe(400); // Prohibited!
 
     // Delete newly created admin
@@ -220,7 +220,7 @@ describe('CMS Admin Full CRUD Integration Suite', () => {
       method: 'DELETE',
       headers: { Cookie: authCookie },
     });
-    const delRes = await handleDeleteAdmin(delReq, { params: { id: admin.uid } });
+    const delRes = await handleDeleteAdmin(delReq, { params: Promise.resolve({ id: admin.uid }) });
     expect(delRes.status).toBe(200);
     expect(await getAdminByUid(admin.uid)).toBeNull();
   });

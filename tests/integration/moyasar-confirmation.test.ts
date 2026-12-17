@@ -160,7 +160,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
     // 1. Record ID alone is NOT authorization (401)
     const noTokenStatus = await handleGetConsultationStatus(
       new NextRequest(`http://localhost:3000/api/consultations/${created.consultationId}/payment-status`),
-      { params: { id: created.consultationId } }
+      { params: Promise.resolve({ id: created.consultationId }) }
     );
     expect(noTokenStatus.status).toBe(401);
 
@@ -169,7 +169,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
         method: 'POST',
         body: JSON.stringify({ locale: 'ar' }),
       }),
-      { params: { id: created.consultationId } }
+      { params: Promise.resolve({ id: created.consultationId }) }
     );
     expect(noTokenCheckout.status).toBe(401);
 
@@ -178,7 +178,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
         method: 'POST',
         body: JSON.stringify({ paymentId: 'pay_any' }),
       }),
-      { params: { id: created.consultationId } }
+      { params: Promise.resolve({ id: created.consultationId }) }
     );
     expect(noTokenVerify.status).toBe(401);
 
@@ -202,7 +202,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
       new NextRequest(`http://localhost:3000/api/consultations/${paidConsult.id}/payment-status`, {
         headers: { 'x-recovery-token': otherRecordToken },
       }),
-      { params: { id: paidConsult.id } }
+      { params: Promise.resolve({ id: paidConsult.id }) }
     );
     expect(wrongRecordRes.status).toBe(403);
     const wrongJson = await wrongRecordRes.json();
@@ -221,7 +221,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
         headers: { 'x-recovery-token': expiredToken },
         body: JSON.stringify({ paymentId: 'pay_secret_7701' }),
       }),
-      { params: { id: paidConsult.id } }
+      { params: Promise.resolve({ id: paidConsult.id }) }
     );
     expect(expiredRes.status).toBe(403);
     expect(moyasarCalls).toBe(0);
@@ -231,7 +231,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
       new NextRequest(`http://localhost:3000/api/consultations/${created.consultationId}/payment-status`, {
         headers: { 'x-recovery-token': created.recoveryToken },
       }),
-      { params: { id: created.consultationId } }
+      { params: Promise.resolve({ id: created.consultationId }) }
     );
     expect(validStatusRes.status).toBe(200);
     const validStatusJson = await validStatusRes.json();
@@ -247,7 +247,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
     createdInvoiceIds.push(inv.id);
     const rawIdLookup = await handleGetInvoice(
       new NextRequest(`http://localhost:3000/api/invoices/${inv.id}`),
-      { params: { token: inv.id } }
+      { params: Promise.resolve({ token: inv.id }) }
     );
     expect(rawIdLookup.status).toBe(404);
     expect(moyasarCalls).toBe(0);
@@ -332,7 +332,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
         headers: { 'x-recovery-token': rt },
         body: JSON.stringify({ locale: 'ar' }),
       }),
-      { params: { id: consult.id } }
+      { params: Promise.resolve({ id: consult.id }) }
     );
     expect(c1.status).toBe(200);
 
@@ -343,7 +343,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
         headers: { 'x-recovery-token': rt },
         body: JSON.stringify({ paymentId: 'pay_c_1' }),
       }),
-      { params: { id: consult.id } }
+      { params: Promise.resolve({ id: consult.id }) }
     );
     expect(vPending.status).toBe(202);
     const vPendingJson = await vPending.json();
@@ -356,7 +356,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
       new NextRequest(`http://localhost:3000/api/consultations/${consult.id}/payment-status`, {
         headers: { 'x-recovery-token': rt },
       }),
-      { params: { id: consult.id } }
+      { params: Promise.resolve({ id: consult.id }) }
     );
     const refreshJson = await refreshStatus.json();
     expect(refreshStatus.status).toBe(200);
@@ -371,7 +371,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
         headers: { 'x-recovery-token': rt },
         body: JSON.stringify({ locale: 'ar' }),
       }),
-      { params: { id: consult.id } }
+      { params: Promise.resolve({ id: consult.id }) }
     );
     expect(blockedCheckout.status).toBe(409);
 
@@ -381,7 +381,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
         headers: { 'x-recovery-token': rt },
         body: JSON.stringify({ chosenMethod: 'office' }),
       }),
-      { params: { id: consult.id } }
+      { params: Promise.resolve({ id: consult.id }) }
     );
     expect(blockedOffice.status).toBe(409);
 
@@ -393,7 +393,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
         headers: { 'x-recovery-token': rt },
         body: JSON.stringify({}),
       }),
-      { params: { id: consult.id } }
+      { params: Promise.resolve({ id: consult.id }) }
     );
     expect(vFailed.status).toBe(422);
     const vFailedJson = await vFailed.json();
@@ -406,7 +406,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
         headers: { 'x-recovery-token': rt },
         body: JSON.stringify({ locale: 'ar' }),
       }),
-      { params: { id: consult.id } }
+      { params: Promise.resolve({ id: consult.id }) }
     );
     expect(c2.status).toBe(200);
 
@@ -418,7 +418,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
         headers: { 'x-recovery-token': rt },
         body: JSON.stringify({ paymentId: 'pay_c_2' }),
       }),
-      { params: { id: consult.id } }
+      { params: Promise.resolve({ id: consult.id }) }
     );
     expect(vPending2.status).toBe(202);
 
@@ -429,7 +429,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
         headers: { 'x-recovery-token': rt },
         body: JSON.stringify({}),
       }),
-      { params: { id: consult.id } }
+      { params: Promise.resolve({ id: consult.id }) }
     );
     expect(checkStatusPaid.status).toBe(200);
     const paidJson = await checkStatusPaid.json();
@@ -511,7 +511,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
         method: 'POST',
         body: JSON.stringify({ locale: 'en' }),
       }),
-      { params: { token: inv.token } }
+      { params: Promise.resolve({ token: inv.token }) }
     );
     expect(co1.status).toBe(200);
 
@@ -520,7 +520,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
         method: 'POST',
         body: JSON.stringify({ paymentId: 'pay_i_1' }),
       }),
-      { params: { token: inv.token } }
+      { params: Promise.resolve({ token: inv.token }) }
     );
     expect(verPending.status).toBe(202);
     const verPendingJson = await verPending.json();
@@ -530,7 +530,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
     // Refresh GET /api/invoices/[token] recovers pending state without calling Moyasar
     const getPending = await handleGetInvoice(
       new NextRequest(`http://localhost:3000/api/invoices/${inv.token}`),
-      { params: { token: inv.token } }
+      { params: Promise.resolve({ token: inv.token }) }
     );
     const getPendingJson = await getPending.json();
     expect(getPending.status).toBe(200);
@@ -544,7 +544,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
         method: 'POST',
         body: JSON.stringify({ locale: 'en' }),
       }),
-      { params: { token: inv.token } }
+      { params: Promise.resolve({ token: inv.token }) }
     );
     expect(blockedCo.status).toBe(409);
 
@@ -555,7 +555,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
         method: 'POST',
         body: JSON.stringify({}),
       }),
-      { params: { token: inv.token } }
+      { params: Promise.resolve({ token: inv.token }) }
     );
     expect(verFailed.status).toBe(422);
 
@@ -564,7 +564,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
         method: 'POST',
         body: JSON.stringify({ locale: 'en' }),
       }),
-      { params: { token: inv.token } }
+      { params: Promise.resolve({ token: inv.token }) }
     );
     expect(co2.status).toBe(200);
 
@@ -574,7 +574,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
         method: 'POST',
         body: JSON.stringify({ paymentId: 'pay_i_2' }),
       }),
-      { params: { token: inv.token } }
+      { params: Promise.resolve({ token: inv.token }) }
     );
     expect(verPaid.status).toBe(200);
     const paidJson = await verPaid.json();
@@ -629,7 +629,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
           headers: { 'x-recovery-token': rt1, 'x-forwarded-for': '10.2.0.1' },
           body: JSON.stringify({ locale: 'ar' }),
         }),
-        { params: { id: consult1.id } }
+        { params: Promise.resolve({ id: consult1.id }) }
       ),
       handleCheckoutConsultation(
         new NextRequest(`http://localhost:3000/api/consultations/${consult1.id}/checkout`, {
@@ -637,7 +637,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
           headers: { 'x-recovery-token': rt1, 'x-forwarded-for': '10.2.0.2' },
           body: JSON.stringify({ locale: 'ar' }),
         }),
-        { params: { id: consult1.id } }
+        { params: Promise.resolve({ id: consult1.id }) }
       ),
     ]);
     const consultStatuses = [rA.status, rB.status].sort();
@@ -652,7 +652,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
           headers: { 'x-forwarded-for': '10.2.0.3' },
           body: JSON.stringify({ locale: 'ar' }),
         }),
-        { params: { token: inv.token } }
+        { params: Promise.resolve({ token: inv.token }) }
       ),
       handleCheckoutInvoice(
         new NextRequest(`http://localhost:3000/api/invoices/${inv.token}/checkout`, {
@@ -660,7 +660,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
           headers: { 'x-forwarded-for': '10.2.0.4' },
           body: JSON.stringify({ locale: 'ar' }),
         }),
-        { params: { token: inv.token } }
+        { params: Promise.resolve({ token: inv.token }) }
       ),
     ]);
     expect([iA.status, iB.status].sort()).toEqual([200, 409]);
@@ -674,7 +674,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
           headers: { 'x-recovery-token': rt2, 'x-forwarded-for': '10.2.0.5' },
           body: JSON.stringify({ locale: 'ar' }),
         }),
-        { params: { id: consult2.id } }
+        { params: Promise.resolve({ id: consult2.id }) }
       ),
       handleVerifyConsultation(
         new NextRequest(`http://localhost:3000/api/consultations/${consult2.id}/verify-payment`, {
@@ -682,7 +682,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
           headers: { 'x-recovery-token': rt2, 'x-forwarded-for': '10.2.0.6' },
           body: JSON.stringify({ chosenMethod: 'office' }),
         }),
-        { params: { id: consult2.id } }
+        { params: Promise.resolve({ id: consult2.id }) }
       ),
     ]);
     expect([raceCheckout.status, raceOffice.status].sort()).toEqual([200, 409]);
@@ -769,7 +769,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
         headers: { 'x-recovery-token': rt },
         body: JSON.stringify({ paymentId: 'pay_foreign' }),
       }),
-      { params: { id: consult.id } }
+      { params: Promise.resolve({ id: consult.id }) }
     );
     expect(foreignRes.status).toBe(422);
 
@@ -780,7 +780,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
         headers: { 'x-recovery-token': rt },
         body: JSON.stringify({ paymentId: 'pay_provider_500' }),
       }),
-      { params: { id: consult.id } }
+      { params: Promise.resolve({ id: consult.id }) }
     );
     expect(errRes.status).toBe(202);
     const errText = await errRes.text();
@@ -795,7 +795,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
           headers: { 'x-recovery-token': rt, 'x-forwarded-for': '10.3.0.1' },
           body: JSON.stringify({ paymentId: 'pay_bound_1' }),
         }),
-        { params: { id: consult.id } }
+        { params: Promise.resolve({ id: consult.id }) }
       ),
       handleMoyasarWebhook(
         new NextRequest('http://localhost:3000/api/webhooks/moyasar', {
@@ -830,7 +830,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
         headers: { 'x-recovery-token': rt },
         body: JSON.stringify({ paymentId: 'pay_bound_1' }),
       }),
-      { params: { id: consult.id } }
+      { params: Promise.resolve({ id: consult.id }) }
     );
     expect(lateFail.status).toBe(200);
     const lateFailJson = await lateFail.json();
@@ -842,7 +842,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
         headers: { 'x-recovery-token': rt },
         body: JSON.stringify({ chosenMethod: 'office' }),
       }),
-      { params: { id: consult.id } }
+      { params: Promise.resolve({ id: consult.id }) }
     );
     expect(lateOffice.status).toBe(409);
 
@@ -856,7 +856,7 @@ describe('Moyasar Unified Confirmation, Recovery & Concurrency (Emulator + Mocke
       new NextRequest(`http://localhost:3000/api/consultations/${consult.id}/payment-status`, {
         headers: { Cookie: adminCookie },
       }),
-      { params: { id: consult.id } }
+      { params: Promise.resolve({ id: consult.id }) }
     );
     expect(adminStatusRes.status).toBe(200);
     const adminStatusJson = await adminStatusRes.json();

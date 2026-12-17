@@ -6,7 +6,6 @@ import { ContactBuildingImage } from '@/components/ContactBuildingImage';
 import { listPublishedProjections } from '@/server/repositories/content';
 import { SupportedLocale } from '@/server/types';
 import { Phone, MessageSquare, MapPin, ShieldCheck, Mail, Globe } from 'lucide-react';
-import { ScrollReveal } from '@/components/ui/ScrollReveal';
 import { getSiteSettings } from '@/server/db/dal';
 import { pickLocalized } from '@/lib/settings-presenters';
 
@@ -111,7 +110,6 @@ export default async function ContactPage(
         items={[{ name: isAr ? 'تواصل معنا' : 'Contact Us', path: '/contact' }]}
       />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16">
-        <ScrollReveal direction="up">
           <div className="max-w-3xl space-y-4">
             <span className="text-xs font-semibold text-gold-ink uppercase tracking-wider">
               {contactSectionEyebrow}
@@ -123,25 +121,21 @@ export default async function ContactPage(
               {contactSectionDesc}
             </p>
           </div>
-        </ScrollReveal>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
           {/* Main Interactive Contact Form (7 columns) */}
           <div className="lg:col-span-7">
-            <ScrollReveal direction="up" delay={150}>
               <ContactForm
                 locale={locale}
                 services={serviceOptions}
                 messages={formMessages}
               />
-            </ScrollReveal>
           </div>
 
           {/* Direct Channels & Office Info (5 columns) */}
           <div className="lg:col-span-5 space-y-8">
             {/* Optional office building photo (dashboard-controlled; hidden until assigned) */}
             <ContactBuildingImage locale={isAr ? 'ar' : 'en'} />
-            <ScrollReveal direction={isAr ? 'left' : 'right'} delay={250}>
               <div className="p-8 bg-surface rounded-sm border border-border/80 shadow-xs hover:border-gold/60 hover:shadow-md transition-all duration-300 space-y-6">
                 <h2 className="font-heading-ar font-bold text-ink text-xl">
                   {isAr ? 'القنوات المباشرة وساعات العمل' : 'Direct Channels & Hours'}
@@ -203,7 +197,6 @@ export default async function ContactPage(
                   )}
                 </div>
               </div>
-            </ScrollReveal>
 
             {/* Privacy & PDPL Notice Box */}
             <div className="p-8 bg-signature text-on-dark rounded-sm border border-gold/30 shadow-xs space-y-4">

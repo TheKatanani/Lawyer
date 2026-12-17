@@ -112,7 +112,7 @@ export function Hero({ locale, messages }: HeroProps) {
                     <span className="text-[11px] font-bold text-ink block leading-tight">
                       {messages.badgeTitle}
                     </span>
-                    <span className="text-[10px] text-muted font-mono block mt-0.5">
+                    <span dir="auto" className="credential-text text-[11px] text-muted tracking-normal block mt-0.5">
                       {messages.badgeSub}
                     </span>
                   </div>

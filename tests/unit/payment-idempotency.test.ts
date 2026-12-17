@@ -108,7 +108,7 @@ describe('Moyasar Paid State, Idempotency & Persistent Receipt', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ paymentId: 'pay_test_777' }),
     });
-    const res1 = await handleVerifyInvoice(verifyReq1, { params: { token } });
+    const res1 = await handleVerifyInvoice(verifyReq1, { params: Promise.resolve({ token }) });
     const json1 = await res1.json();
     expect(res1.status).toBe(200);
     expect(json1.data.status).toBe('paid');
@@ -125,7 +125,7 @@ describe('Moyasar Paid State, Idempotency & Persistent Receipt', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ paymentId: 'pay_test_777' }),
     });
-    const res2 = await handleVerifyInvoice(verifyReq2, { params: { token } });
+    const res2 = await handleVerifyInvoice(verifyReq2, { params: Promise.resolve({ token }) });
     const json2 = await res2.json();
     expect(res2.status).toBe(200);
     expect(json2.alreadyProcessed).toBe(true);
@@ -150,7 +150,7 @@ describe('Moyasar Paid State, Idempotency & Persistent Receipt', () => {
 
     // 4. Reopening GET /api/invoices/[token] returns paid status & receipt
     const getReq = new NextRequest(`http://localhost:3000/api/invoices/${token}`);
-    const getRes = await handleGetInvoice(getReq, { params: { token } });
+    const getRes = await handleGetInvoice(getReq, { params: Promise.resolve({ token }) });
     const getJson = await getRes.json();
     expect(getRes.status).toBe(200);
     expect(getJson.data.status).toBe('paid');
@@ -162,7 +162,7 @@ describe('Moyasar Paid State, Idempotency & Persistent Receipt', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ locale: 'ar' }),
     });
-    const checkoutRes = await handleCheckoutInvoice(checkoutReq, { params: { token } });
+    const checkoutRes = await handleCheckoutInvoice(checkoutReq, { params: Promise.resolve({ token }) });
     const checkoutJson = await checkoutRes.json();
     expect(checkoutRes.status).toBe(409);
     expect(checkoutJson.alreadyPaid).toBe(true);
@@ -219,7 +219,7 @@ describe('Moyasar Paid State, Idempotency & Persistent Receipt', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ locale: 'ar' }),
     });
-    const unauthRes = await handleCheckoutConsultation(unauthReq, { params: { id: 'consult-paid-guard' } });
+    const unauthRes = await handleCheckoutConsultation(unauthReq, { params: Promise.resolve({ id: 'consult-paid-guard' }) });
     expect(unauthRes.status).toBe(401);
 
     const recoveryToken = createConsultationRecoveryToken({
@@ -234,7 +234,7 @@ describe('Moyasar Paid State, Idempotency & Persistent Receipt', () => {
       },
       body: JSON.stringify({ locale: 'ar', recoveryToken }),
     });
-    const res = await handleCheckoutConsultation(req, { params: { id: 'consult-paid-guard' } });
+    const res = await handleCheckoutConsultation(req, { params: Promise.resolve({ id: 'consult-paid-guard' }) });
     const json = await res.json();
     expect(res.status).toBe(409);
     expect(json.alreadyPaid).toBe(true);

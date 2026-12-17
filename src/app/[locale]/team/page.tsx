@@ -6,7 +6,6 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { listPublishedProjections } from '@/server/repositories/content';
 import { SupportedLocale } from '@/server/types';
 import { Scale } from 'lucide-react';
-import { ScrollReveal } from '@/components/ui/ScrollReveal';
 import { buildPageMetadata } from '@/lib/seo';
 import { getSiteSettingsOrNull } from '@/server/db/dal';
 import { pickLocalized } from '@/lib/settings-presenters';
@@ -66,7 +65,6 @@ export default async function TeamPage(
         items={[{ name: isAr ? 'فريق المحامين' : 'Our Team', path: '/team' }]}
       />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-        <ScrollReveal direction="up">
           <div className="max-w-3xl space-y-4">
             <span className="text-xs font-semibold text-gold-ink uppercase tracking-wider">
               {pickLocalized(currentLocale, settings?.teamSectionEyebrowAr, settings?.teamSectionEyebrowEn) ||
@@ -81,7 +79,6 @@ export default async function TeamPage(
                 t('teamSection.description')}
             </p>
           </div>
-        </ScrollReveal>
 
         {team.length === 0 ? (
           <div className="p-8 bg-surface rounded-sm border border-border/80 text-center text-sm text-muted max-w-2xl">
@@ -93,9 +90,9 @@ export default async function TeamPage(
               team.length === 1 ? 'max-w-2xl' : 'md:grid-cols-2 max-w-5xl'
             }`}
           >
-            {team.map((member, idx) => (
-              <ScrollReveal key={member.projectionId} direction="up" delay={Math.min(idx * 120, 240)}>
+            {team.map((member) => (
                 <Link
+                  key={member.projectionId}
                   href={`/${locale}/team/${member.slug}`}
                   className="group block p-8 bg-surface rounded-sm border border-border/80 hover:border-gold/70 shadow-xs hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 h-full"
                 >
@@ -125,14 +122,13 @@ export default async function TeamPage(
                             className="inline-flex items-center gap-1.5 text-xs font-medium text-ink bg-canvas px-3 py-1 rounded-xs border border-border"
                           >
                             <Scale className="w-3.5 h-3.5 text-gold-ink" />
-                            <span>{cred}</span>
+                            <bdi dir="auto" className="credential-text">{cred}</bdi>
                           </span>
                         ))}
                       </div>
                     )}
                   </div>
                 </Link>
-              </ScrollReveal>
             ))}
           </div>
         )}

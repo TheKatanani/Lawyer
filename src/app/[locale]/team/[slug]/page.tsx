@@ -144,7 +144,7 @@ export default async function TeamMemberDetailPage(
                     {member.metadata.verifiedCredentials.map((cred: string, i: number) => (
                       <div key={i} className="flex items-center gap-3 p-3 bg-canvas rounded-xs border border-border/70 hover:border-gold/40 transition-colors">
                         <CheckCircle2 className="w-4 h-4 text-success flex-shrink-0" />
-                        <span className="text-sm font-semibold text-ink">{cred}</span>
+                        <bdi dir="auto" className="credential-text text-sm font-semibold text-ink">{cred}</bdi>
                       </div>
                     ))}
                   </div>

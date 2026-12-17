@@ -51,33 +51,31 @@ export function ContactForm({ locale, services, messages }: ContactFormProps) {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [invalidField, setInvalidField] = useState<string | null>(null);
   const [successRef, setSuccessRef] = useState<string | null>(null);
 
   const isAr = locale === 'ar';
+  const fieldError = (id: string) => invalidField === id && error ? (
+    <p id={`${id}-error`} role="alert" className="text-xs font-semibold text-danger">{error}</p>
+  ) : null;
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError(null);
-
-    if (!name.trim() || name.length < 2) {
-      setError(isAr ? 'يرجى إدخال اسم صحيح لا يقل عن حرفين.' : 'Please enter a valid name (at least 2 characters).');
-      return;
-    }
-
-    if (!phone.trim() || phone.length < 7) {
-      setError(isAr ? 'يرجى إدخال رقم هاتف صحيح مع رمز الدولة.' : 'Please enter a valid phone number with country code.');
-      return;
-    }
-
-    if (!message.trim() || message.length < 15) {
-      setError(isAr ? 'يرجى كتابة وصف موجز لطلبك لا يقل عن 15 حرفاً.' : 'Please provide a brief request description (at least 15 characters).');
-      return;
-    }
-
-    if (!privacyAgreed) {
-      setError(isAr ? 'يجب الإقرار بسياسة الخصوصية للمتابعة.' : 'You must acknowledge the Privacy Notice to proceed.');
-      return;
-    }
+    setInvalidField(null);
+    const form = e.currentTarget;
+    const invalid = (id: string, ar: string, en: string) => {
+      setError(isAr ? ar : en);
+      setInvalidField(id);
+      form.querySelector<HTMLElement>(`#${id}`)?.focus();
+    };
+    const emailField = form.elements.namedItem('email') as HTMLInputElement;
+    if (name.trim().length < 2) return invalid('contact-name', 'يرجى إدخال اسم صحيح لا يقل عن حرفين.', 'Please enter a valid name (at least 2 characters).');
+    if (!/^[+\d()\s-]+$/.test(phone.trim()) || phone.replace(/\D/g, '').length < 7) return invalid('contact-phone', 'يرجى إدخال رقم هاتف صحيح مع رمز الدولة.', 'Please enter a valid phone number with country code.');
+    if (emailField.validity.typeMismatch) return invalid('contact-email', 'يرجى إدخال بريد إلكتروني صحيح.', 'Please enter a valid email address.');
+    if (audience === 'business' && !companyName.trim()) return invalid('contact-company', 'يرجى إدخال اسم الشركة أو المنشأة.', 'Please enter your company name.');
+    if (message.trim().length < 15) return invalid('contact-message', 'يرجى كتابة وصف موجز لطلبك لا يقل عن 15 حرفاً.', 'Please provide a brief request description (at least 15 characters).');
+    if (!privacyAgreed) return invalid('privacyConsent', 'يجب الإقرار بسياسة الخصوصية للمتابعة.', 'You must acknowledge the Privacy Notice to proceed.');
 
     setLoading(true);
 
@@ -104,12 +102,15 @@ export function ContactForm({ locale, services, messages }: ContactFormProps) {
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || (isAr ? 'حدث خطأ أثناء معالجة الطلب.' : 'An error occurred.'));
+        setError(res.status === 429
+          ? (isAr ? 'يرجى الانتظار قليلاً قبل المحاولة مجدداً.' : 'Please wait a moment before trying again.')
+          : (isAr ? 'تعذر إرسال الطلب. يرجى المحاولة لاحقاً.' : 'Failed to submit request. Please try again.'));
+        return;
       }
 
       setSuccessRef(data.referenceNumber);
-    } catch (err: any) {
-      setError(err.message || (isAr ? 'تعذر إرسال الطلب. يرجى المحاولة لاحقاً.' : 'Failed to submit request.'));
+    } catch {
+      setError(isAr ? 'تعذر إرسال الطلب. يرجى المحاولة لاحقاً.' : 'Failed to submit request. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -138,10 +139,10 @@ export function ContactForm({ locale, services, messages }: ContactFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="p-8 sm:p-10 bg-surface rounded-sm border border-border/80 shadow-md space-y-6">
+    <form noValidate onSubmit={handleSubmit} className="p-8 sm:p-10 bg-surface rounded-sm border border-border/80 shadow-md space-y-6">
       {/* Error Banner */}
-      {error && (
-        <div className="p-4 bg-danger/10 border border-danger/30 rounded-sm flex items-start gap-3 text-danger text-sm">
+      {error && !invalidField && (
+        <div id="contact-form-error" role="alert" className="p-4 bg-danger/10 border border-danger/30 rounded-sm flex items-start gap-3 text-danger text-sm">
           <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
           <span>{error}</span>
         </div>
@@ -188,6 +189,9 @@ export function ContactForm({ locale, services, messages }: ContactFormProps) {
           </label>
           <input
             id="contact-name"
+            aria-invalid={invalidField === 'contact-name' || undefined}
+            aria-describedby={invalidField === 'contact-name' ? 'contact-name-error' : undefined}
+            maxLength={120}
             name="name"
             type="text"
             required
@@ -196,6 +200,7 @@ export function ContactForm({ locale, services, messages }: ContactFormProps) {
             placeholder={isAr ? 'أدخل اسمك الكريم' : 'Your full legal name'}
             className="w-full px-4 py-3 bg-canvas border border-border rounded-sm text-sm text-ink placeholder-muted/60 focus:outline-none focus:border-gold transition-colors"
           />
+          {fieldError('contact-name')}
         </div>
 
         <div className="space-y-1.5">
@@ -204,6 +209,9 @@ export function ContactForm({ locale, services, messages }: ContactFormProps) {
           </label>
           <input
             id="contact-phone"
+            aria-invalid={invalidField === 'contact-phone' || undefined}
+            aria-describedby={invalidField === 'contact-phone' ? 'contact-phone-error' : undefined}
+            maxLength={25}
             name="phone"
             type="tel"
             required
@@ -213,6 +221,7 @@ export function ContactForm({ locale, services, messages }: ContactFormProps) {
             placeholder="+966 50 000 0000"
             className="w-full px-4 py-3 bg-canvas border border-border rounded-sm text-sm text-ink placeholder-muted/60 focus:outline-none focus:border-gold transition-colors text-start"
           />
+          {fieldError('contact-phone')}
         </div>
       </div>
 
@@ -224,6 +233,9 @@ export function ContactForm({ locale, services, messages }: ContactFormProps) {
           </label>
           <input
             id="contact-email"
+            aria-invalid={invalidField === 'contact-email' || undefined}
+            aria-describedby={invalidField === 'contact-email' ? 'contact-email-error' : undefined}
+            maxLength={254}
             name="email"
             type="email"
             dir="ltr"
@@ -232,6 +244,7 @@ export function ContactForm({ locale, services, messages }: ContactFormProps) {
             placeholder="name@example.com"
             className="w-full px-4 py-3 bg-canvas border border-border rounded-sm text-sm text-ink placeholder-muted/60 focus:outline-none focus:border-gold transition-colors text-start"
           />
+          {fieldError('contact-email')}
         </div>
 
         {audience === 'business' && (
@@ -241,6 +254,9 @@ export function ContactForm({ locale, services, messages }: ContactFormProps) {
             </label>
             <input
               id="contact-company"
+              aria-invalid={invalidField === 'contact-company' || undefined}
+              aria-describedby={invalidField === 'contact-company' ? 'contact-company-error' : undefined}
+            maxLength={160}
               name="companyName"
               type="text"
               required={audience === 'business'}
@@ -249,6 +265,7 @@ export function ContactForm({ locale, services, messages }: ContactFormProps) {
               placeholder={isAr ? 'اسم الشركة أو المنشأة' : 'Company or Enterprise Legal Name'}
               className="w-full px-4 py-3 bg-canvas border border-border rounded-sm text-sm text-ink placeholder-muted/60 focus:outline-none focus:border-gold transition-colors"
             />
+            {fieldError('contact-company')}
           </div>
         )}
 
@@ -280,6 +297,9 @@ export function ContactForm({ locale, services, messages }: ContactFormProps) {
         </label>
         <textarea
           id="contact-message"
+          aria-invalid={invalidField === 'contact-message' || undefined}
+          aria-describedby={invalidField === 'contact-message' ? 'contact-message-error' : undefined}
+          maxLength={2500}
           name="message"
           required
           rows={4}
@@ -288,6 +308,7 @@ export function ContactForm({ locale, services, messages }: ContactFormProps) {
           placeholder={isAr ? 'صف طبيعة الاستفسار القانوني بشكل عام...' : 'Provide a general summary of your legal inquiry...'}
           className="w-full px-4 py-3 bg-canvas border border-border rounded-sm text-sm text-ink placeholder-muted/60 focus:outline-none focus:border-gold transition-colors"
         />
+        {fieldError('contact-message')}
         <p className="text-[12px] text-muted leading-relaxed">
           {messages.helperText}
         </p>
@@ -311,6 +332,8 @@ export function ContactForm({ locale, services, messages }: ContactFormProps) {
         <input
           type="checkbox"
           id="privacyConsent"
+          aria-invalid={invalidField === 'privacyConsent' || undefined}
+          aria-describedby={invalidField === 'privacyConsent' ? 'privacyConsent-error' : undefined}
           required
           checked={privacyAgreed}
           onChange={(e) => setPrivacyAgreed(e.target.checked)}
@@ -323,6 +346,7 @@ export function ContactForm({ locale, services, messages }: ContactFormProps) {
           </Link>
         </label>
       </div>
+      {fieldError('privacyConsent')}
 
       {/* Submit Button */}
       <button

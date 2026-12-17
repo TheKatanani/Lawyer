@@ -146,7 +146,7 @@ describe('Consultation Request Integration Flow', () => {
       }),
     });
 
-    const res = await handlePatchConsultation(req, { params: { id } });
+    const res = await handlePatchConsultation(req, { params: Promise.resolve({ id }) });
     expect(res.status).toBe(400);
     const body = await res.json();
     expect(body.error).toContain('assigned lawyer');
@@ -189,7 +189,7 @@ describe('Consultation Request Integration Flow', () => {
       }),
     });
 
-    const res = await handlePatchConsultation(req, { params: { id } });
+    const res = await handlePatchConsultation(req, { params: Promise.resolve({ id }) });
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.consultation.status).toBe('confirmed');
