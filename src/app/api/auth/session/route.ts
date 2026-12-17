@@ -1,10 +1,8 @@
-import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
-import { appendAuditLog, getAdminByEmail, saveAdmin } from '@/server/db/dal';
-import { encodeSessionPayload, SESSION_COOKIE_NAME } from '@/server/auth/session';
+import { appendAuditLog, getAdminByEmail, recordAdminLogin } from '@/server/db/dal';
+import { encodeSessionPayload, isKnownAdminRole, SESSION_COOKIE_NAME } from '@/server/auth/session';
 import { verifyPassword } from '@/server/auth/password';
-import { Role, AdminUser } from '@/server/types';
+import { getServerSigningSecret } from '@/server/auth/secret';
 import { getClientIp, checkRateLimit } from '@/server/security/rate-limit';
 
 const GENERIC_LOGIN_ERROR =
@@ -28,7 +26,7 @@ async function verifyFirebaseIdToken(idToken: string, expectedEmail: string): Pr
     const data = await res.json();
     const user = Array.isArray(data?.users) ? data.users[0] : null;
     if (!user?.email) return false;
-    return String(user.email).trim().toLowerCase() === expectedEmail && !user.disabled;
+    return String(user.email).trim().toLowerCase() === expectedEmail && user.emailVerified === true && !user.disabled;
   } catch {
     return false;
   }
@@ -36,9 +34,13 @@ async function verifyFirebaseIdToken(idToken: string, expectedEmail: string): Pr
 
 export async function POST(req: NextRequest) {
   try {
-    const { email, password, idToken } = await req.json();
+    // Never fall back to a default or predictable secret.
+    try { getServerSigningSecret(); } catch {
+      return NextResponse.json({ error: 'Admin sign-in is unavailable.' }, { status: 503 });
+    }
+    const { email, password, idToken } = await req.json().catch(() => ({}));
 
-    if (!email || !email.includes('@')) {
+    if (typeof email !== 'string' || !email.includes('@')) {
       return NextResponse.json({ error: GENERIC_LOGIN_ERROR }, { status: 401 });
     }
 
@@ -55,43 +57,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Verify Firebase idToken server-side when provided
-    const isVerifiedFirebaseToken = idToken
-      ? await verifyFirebaseIdToken(String(idToken), normalizedEmail)
-      : false;
-
-    let matchedUser = await getAdminByEmail(normalizedEmail);
-
-    // Auto-provision Firebase-authenticated user or designated super admin email into Firestore
-    const superAdminList = (process.env.SUPER_ADMIN_EMAILS || 'admin@rma-law.sa,thekatanani')
-      .toLowerCase()
-      .split(',')
-      .map((s) => s.trim());
-
-    const isDesignatedSuperAdmin =
-      superAdminList.some((s) => s && (normalizedEmail === s || normalizedEmail.includes(s))) ||
-      normalizedEmail === 'admin@rma-law.sa';
-
-    if (!matchedUser && (isVerifiedFirebaseToken || isDesignatedSuperAdmin)) {
-      const deterministicUid = `admin-${crypto
-        .createHash('sha256')
-        .update(normalizedEmail)
-        .digest('hex')
-        .slice(0, 12)}`;
-      const newRole: Role = isDesignatedSuperAdmin ? 'super_admin' : 'editor';
-      const newUser: AdminUser = {
-        uid: deterministicUid,
-        email: normalizedEmail,
-        displayName: normalizedEmail.split('@')[0],
-        role: newRole,
-        isActive: true,
-        mfaEnrolled: isVerifiedFirebaseToken,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
-      await saveAdmin(newUser);
-      matchedUser = newUser;
-    }
+    // Identity verification never creates an administrator or grants a role.
+    const matchedUser = await getAdminByEmail(normalizedEmail);
 
     if (!matchedUser) {
       await appendAuditLog({
@@ -106,7 +73,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: GENERIC_LOGIN_ERROR }, { status: 401 });
     }
 
-    if (!matchedUser.isActive) {
+    if (!matchedUser.isActive || !isKnownAdminRole(matchedUser.role)) {
       await appendAuditLog({
         actorUid: matchedUser.uid,
         actorEmail: matchedUser.email,
@@ -119,15 +86,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: GENERIC_LOGIN_ERROR }, { status: 401 });
     }
 
-    if (!password && !isVerifiedFirebaseToken) {
-      return NextResponse.json({ error: GENERIC_LOGIN_ERROR }, { status: 401 });
-    }
-
+    const isVerifiedFirebaseToken = typeof idToken === 'string' &&
+      await verifyFirebaseIdToken(idToken, normalizedEmail);
     if (!isVerifiedFirebaseToken) {
-      const defaultExpectedPassword = process.env.ADMIN_INITIAL_PASSWORD || 'RMA@Legal2026!';
-      const isValidPassword = matchedUser.passwordHash
-        ? verifyPassword(password, matchedUser.passwordHash)
-        : password === defaultExpectedPassword;
+      const isValidPassword = typeof password === 'string' &&
+        Boolean(matchedUser.passwordHash) && verifyPassword(password, matchedUser.passwordHash!);
 
       if (!isValidPassword) {
         await appendAuditLog({
@@ -143,25 +106,14 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const loginAt = new Date().toISOString();
+    await recordAdminLogin(matchedUser.uid, loginAt);
     const sessionToken = encodeSessionPayload(
       matchedUser.uid,
       matchedUser.email,
       matchedUser.role,
       matchedUser.displayName
     );
-    const cookieStore = cookies();
-
-    cookieStore.set(SESSION_COOKIE_NAME, sessionToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 8 * 60 * 60,
-    });
-
-    matchedUser.lastLoginAt = new Date().toISOString();
-    matchedUser.updatedAt = matchedUser.lastLoginAt;
-    await saveAdmin(matchedUser);
     await appendAuditLog({
       actorUid: matchedUser.uid,
       actorEmail: matchedUser.email,
@@ -169,10 +121,10 @@ export async function POST(req: NextRequest) {
       targetType: 'adminUser',
       targetId: matchedUser.uid,
       details: { role: matchedUser.role, viaFirebase: isVerifiedFirebaseToken },
-      createdAt: matchedUser.lastLoginAt,
+      createdAt: loginAt,
     });
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       success: true,
       user: {
         uid: matchedUser.uid,
@@ -181,7 +133,15 @@ export async function POST(req: NextRequest) {
         role: matchedUser.role,
       },
     });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Session exchange failed.' }, { status: 500 });
+    response.cookies.set(SESSION_COOKIE_NAME, sessionToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 8 * 60 * 60,
+    });
+    return response;
+  } catch {
+    return NextResponse.json({ error: 'Admin sign-in is unavailable.' }, { status: 500 });
   }
 }

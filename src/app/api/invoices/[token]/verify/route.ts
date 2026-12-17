@@ -14,10 +14,8 @@ const VerifyInvoiceSchema = z
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(
-  req: NextRequest,
-  { params }: { params: { token: string } }
-) {
+export async function POST(req: NextRequest, props: { params: Promise<{ token: string }> }) {
+  const params = await props.params;
   const ip = getClientIp(req);
   const userAgent = req.headers.get('user-agent');
   const token = params.token;

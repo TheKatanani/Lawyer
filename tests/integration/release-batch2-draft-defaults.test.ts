@@ -11,7 +11,7 @@ import { POST as handleCreateTeam } from '@/app/api/admin/team/route';
 import sitemap from '@/app/sitemap';
 import { encodeSessionPayload, SESSION_COOKIE_NAME } from '@/server/auth/session';
 import { seedFirestore } from '@/server/db/seed';
-import { getServiceDoc, getTeamMemberDoc } from '@/server/db/dal';
+import { getServiceDoc, getTeamMemberDoc, saveAdmin } from '@/server/db/dal';
 import {
   getPublishedProjection,
   listPublishedProjections,
@@ -28,10 +28,15 @@ function makeAuthCookie(
 
 describe('Release Blocker Batch 2: Draft-first Services & Neutral Team Defaults', () => {
   const editorCookie = makeAuthCookie('editor', 'admin-rma-03', 'editor@rma-law.sa');
-  const adminCookie = makeAuthCookie('admin', 'admin-rma-02', 'partner@rma-law.sa');
+  const adminCookie = makeAuthCookie('admin', 'release-batch2-admin', 'partner.qa@example.test');
 
   beforeEach(async () => {
     await seedFirestore();
+    await saveAdmin({
+      uid: 'release-batch2-admin', email: 'partner.qa@example.test', role: 'admin',
+      displayName: 'Isolated release QA', isActive: true, mfaEnrolled: false,
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    });
   });
 
   it('ui forms use draft-first save action and neutral empty team claim defaults', () => {

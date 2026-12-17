@@ -9,10 +9,8 @@ import { checkRateLimit, getClientIp } from '@/server/security/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(
-  req: NextRequest,
-  { params }: { params: { id: string } }
-) {
+export async function GET(req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const ip = getClientIp(req);
   const rl = checkRateLimit(`consult_status:${ip}`, 30, 60);
   if (!rl.allowed) {

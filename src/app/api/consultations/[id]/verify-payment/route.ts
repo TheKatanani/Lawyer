@@ -22,12 +22,18 @@ const VerifyConsultationPaymentSchema = z.object({
 });
 
 interface Params {
-  params: {
+  params: Promise<{
     id: string;
-  };
+  }>;
 }
 
-export async function POST(req: NextRequest, { params: { id } }: Params) {
+export async function POST(req: NextRequest, props: Params) {
+  const params = await props.params;
+
+  const {
+    id
+  } = params;
+
   try {
     const ip = getClientIp(req);
     const rl = checkRateLimit(`consult_verify:${ip}`, 30, 60);

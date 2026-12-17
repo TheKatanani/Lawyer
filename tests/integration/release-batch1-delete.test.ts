@@ -27,7 +27,7 @@ function makeAuthCookie(
 
 describe('Release Blocker Batch 1: Services & Consultations Deletion', () => {
   const superCookie = makeAuthCookie('super_admin', 'admin-rma-01', 'admin@rma-law.sa');
-  const inquiryCookie = makeAuthCookie('inquiry_manager', 'admin-rma-04', 'inquiries@rma-law.sa');
+  const inquiryCookie = makeAuthCookie('inquiry_manager', 'admin-rma-04', 'intake@rma-law.sa');
   const editorCookie = makeAuthCookie('editor', 'admin-rma-03', 'editor@rma-law.sa');
 
   beforeEach(async () => {

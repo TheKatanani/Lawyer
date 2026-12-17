@@ -11,11 +11,17 @@ import { pickLocalized } from '@/lib/settings-presenters';
 export const dynamic = 'force-dynamic';
 import { BreadcrumbJsonLd } from '@/components/seo/BreadcrumbJsonLd';
 
-export async function generateMetadata({
-  params: { locale },
-}: {
-  params: { locale: string };
-}): Promise<Metadata> {
+export async function generateMetadata(
+  props: {
+    params: Promise<{ locale: string }>;
+  }
+): Promise<Metadata> {
+  const params = await props.params;
+
+  const {
+    locale
+  } = params;
+
   const currentLocale = (locale === 'en' ? 'en' : 'ar') as SupportedLocale;
   const isAr = currentLocale === 'ar';
 
@@ -29,11 +35,17 @@ export async function generateMetadata({
   });
 }
 
-export default async function ServicesPage({
-  params: { locale },
-}: {
-  params: { locale: string };
-}) {
+export default async function ServicesPage(
+  props: {
+    params: Promise<{ locale: string }>;
+  }
+) {
+  const params = await props.params;
+
+  const {
+    locale
+  } = params;
+
   setRequestLocale(locale);
   const t = await getTranslations();
   const currentLocale = locale as SupportedLocale;

@@ -14,11 +14,18 @@ import { BreadcrumbJsonLd } from '@/components/seo/BreadcrumbJsonLd';
 
 export const dynamic = 'force-dynamic';
 
-export async function generateMetadata({
-  params: { locale, slug },
-}: {
-  params: { locale: string; slug: string };
-}): Promise<Metadata> {
+export async function generateMetadata(
+  props: {
+    params: Promise<{ locale: string; slug: string }>;
+  }
+): Promise<Metadata> {
+  const params = await props.params;
+
+  const {
+    locale,
+    slug
+  } = params;
+
   const currentLocale = (locale === 'en' ? 'en' : 'ar') as SupportedLocale;
   const projection = await getPublishedProjection('service', slug, currentLocale);
 
@@ -34,11 +41,18 @@ export async function generateMetadata({
   });
 }
 
-export default async function ServiceDetailPage({
-  params: { locale, slug },
-}: {
-  params: { locale: string; slug: string };
-}) {
+export default async function ServiceDetailPage(
+  props: {
+    params: Promise<{ locale: string; slug: string }>;
+  }
+) {
+  const params = await props.params;
+
+  const {
+    locale,
+    slug
+  } = params;
+
   setRequestLocale(locale);
   const currentLocale = locale as SupportedLocale;
   const isAr = locale === 'ar';

@@ -8,17 +8,23 @@ import { isPaymentsEnabled } from '@/server/payments/moyasar';
 export const dynamic = 'force-dynamic';
 
 interface Props {
-  params: { locale: string };
-  searchParams: {
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<{
     id?: string;
     status?: string;
     message?: string;
     consultation?: string;
     rt?: string;
-  };
+  }>;
 }
 
-export async function generateMetadata({ params: { locale } }: Props): Promise<Metadata> {
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const params = await props.params;
+
+  const {
+    locale
+  } = params;
+
   const isAr = locale === 'ar';
   return {
     title: isAr
@@ -31,7 +37,14 @@ export async function generateMetadata({ params: { locale } }: Props): Promise<M
   };
 }
 
-export default function PaymentCallbackPage({ params: { locale }, searchParams }: Props) {
+export default async function PaymentCallbackPage(props: Props) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
+
+  const {
+    locale
+  } = params;
+
   noStore();
   setRequestLocale(locale);
 

@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 import { BreadcrumbJsonLd } from '@/components/seo/BreadcrumbJsonLd';
 
 interface Props {
-  params: { locale: string };
+  params: Promise<{ locale: string }>;
 }
 
 function FormFallback() {
@@ -27,7 +27,13 @@ function FormFallback() {
   );
 }
 
-export async function generateMetadata({ params: { locale } }: Props): Promise<Metadata> {
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const params = await props.params;
+
+  const {
+    locale
+  } = params;
+
   const currentLocale = (locale === 'en' ? 'en' : 'ar') as SupportedLocale;
   const t = await getTranslations({ locale, namespace: 'consultation' });
 
@@ -39,7 +45,13 @@ export async function generateMetadata({ params: { locale } }: Props): Promise<M
   });
 }
 
-export default async function ConsultationPage({ params: { locale } }: Props) {
+export default async function ConsultationPage(props: Props) {
+  const params = await props.params;
+
+  const {
+    locale
+  } = params;
+
   setRequestLocale(locale);
   const t = await getTranslations({ locale, namespace: 'consultation' });
   const currentLocale = locale as SupportedLocale;

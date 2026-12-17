@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 import crypto from 'crypto';
-import { getAdminByUid, listAdmins, saveAdmin } from '../db/dal';
+import { getAdminByUid, listAdmins } from '../db/dal';
 import { AdminUser, Role } from '../types';
 import { getServerSigningSecret } from './secret';
 
@@ -8,6 +8,10 @@ const IS_PROD = process.env.NODE_ENV === 'production';
 export const SESSION_COOKIE_NAME = IS_PROD ? '__Host-rma_session' : 'rma_session';
 const SESSION_TTL_SECONDS = 8 * 60 * 60; // 8 hours absolute
 const VALID_ROLES = new Set<Role>(['super_admin', 'admin', 'editor', 'inquiry_manager']);
+
+export function isKnownAdminRole(value: unknown): value is Role {
+  return typeof value === 'string' && VALID_ROLES.has(value as Role);
+}
 
 export interface SessionData {
   sub?: string;
@@ -116,7 +120,7 @@ export async function getSessionUser(req?: any): Promise<AdminUser | null> {
 
   if (!cookieValue) {
     try {
-      const cookieStore = cookies();
+      const cookieStore = await cookies();
       const sessionCookie = cookieStore.get(SESSION_COOKIE_NAME);
       cookieValue = sessionCookie?.value;
     } catch {
@@ -133,35 +137,13 @@ export async function getSessionUser(req?: any): Promise<AdminUser | null> {
     return null;
   }
 
-  // Always check Firestore admins collection first for authoritative role & active state
+  // Revoked or deleted users, mismatched identities, and unknown roles fail closed.
   const existingUser = await getAdminByUid(decoded.uid);
-  if (existingUser) {
-    return existingUser.isActive ? existingUser : null;
-  }
-
-  if (!VALID_ROLES.has(decoded.role as Role)) {
+  if (!existingUser?.isActive || !isKnownAdminRole(existingUser.role) ||
+    existingUser.email.trim().toLowerCase() !== decoded.email.trim().toLowerCase()) {
     return null;
   }
-
-  // If a super-admin signed in via verified Firebase Auth on an unseeded/newly bootstrapped user,
-  // persist them to Firestore so RBAC stays authoritative across Lambdas.
-  const hydratedUser: AdminUser = {
-    uid: decoded.uid,
-    email: decoded.email,
-    displayName: decoded.displayName || decoded.email.split('@')[0],
-    role: decoded.role as Role,
-    isActive: true,
-    mfaEnrolled: true,
-    createdAt: new Date(decoded.createdAt || Date.now()).toISOString(),
-    updatedAt: new Date().toISOString(),
-  };
-
-  try {
-    await saveAdmin(hydratedUser);
-  } catch {
-    // Allow read-only session verification during unit tests when DB write isn't needed
-  }
-  return hydratedUser;
+  return existingUser;
 }
 
 export function encodeSessionPayload(

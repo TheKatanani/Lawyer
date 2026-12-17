@@ -9,11 +9,17 @@ import { PaymentRequestView } from '@/components/payment/PaymentRequestView';
 
 export const dynamic = 'force-dynamic';
 
-export async function generateMetadata({
-  params: { locale },
-}: {
-  params: { locale: string };
-}): Promise<Metadata> {
+export async function generateMetadata(
+  props: {
+    params: Promise<{ locale: string }>;
+  }
+): Promise<Metadata> {
+  const params = await props.params;
+
+  const {
+    locale
+  } = params;
+
   const isAr = locale === 'ar';
   return {
     title: isAr ? 'بوابة السداد الإلكتروني' : 'Electronic Payment Request',
@@ -27,11 +33,18 @@ export async function generateMetadata({
   };
 }
 
-export default async function PaymentPage({
-  params: { locale, token },
-}: {
-  params: { locale: string; token: string };
-}) {
+export default async function PaymentPage(
+  props: {
+    params: Promise<{ locale: string; token: string }>;
+  }
+) {
+  const params = await props.params;
+
+  const {
+    locale,
+    token
+  } = params;
+
   setRequestLocale(locale);
 
   const pr = await getPaymentRequestByToken(token);

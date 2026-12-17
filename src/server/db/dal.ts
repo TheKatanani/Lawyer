@@ -579,6 +579,10 @@ export async function saveAdmin(admin: AdminUser): Promise<void> {
   await getDb().collection(COLLECTIONS.admins).doc(admin.uid).set(admin);
 }
 
+export async function recordAdminLogin(uid: string, loginAt: string): Promise<void> {
+  await getDb().collection(COLLECTIONS.admins).doc(uid).update({ lastLoginAt: loginAt });
+}
+
 export async function deleteAdmin(uid: string): Promise<void> {
   await getDb().collection(COLLECTIONS.admins).doc(uid).delete();
 }

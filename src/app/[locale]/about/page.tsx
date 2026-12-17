@@ -22,11 +22,17 @@ import { InstitutionalExcellence } from '@/components/sections/InstitutionalExce
 import { buildPageMetadata } from '@/lib/seo';
 import { BreadcrumbJsonLd } from '@/components/seo/BreadcrumbJsonLd';
 
-export async function generateMetadata({
-  params: { locale },
-}: {
-  params: { locale: string };
-}): Promise<Metadata> {
+export async function generateMetadata(
+  props: {
+    params: Promise<{ locale: string }>;
+  }
+): Promise<Metadata> {
+  const params = await props.params;
+
+  const {
+    locale
+  } = params;
+
   const currentLocale = (locale === 'en' ? 'en' : 'ar') as SupportedLocale;
   const isAr = currentLocale === 'ar';
 
@@ -40,11 +46,17 @@ export async function generateMetadata({
   });
 }
 
-export default async function AboutPage({
-  params: { locale },
-}: {
-  params: { locale: string };
-}) {
+export default async function AboutPage(
+  props: {
+    params: Promise<{ locale: string }>;
+  }
+) {
+  const params = await props.params;
+
+  const {
+    locale
+  } = params;
+
   setRequestLocale(locale);
   const isAr = locale === 'ar';
   const settings = await getSiteSettings();

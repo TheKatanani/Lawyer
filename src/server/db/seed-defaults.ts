@@ -626,9 +626,9 @@ export function buildSeedSettings(): SiteSettings {
 }
 
 export function buildSeedAdmins(): AdminUser[] {
-  const defaultPasswordHash = hashPassword(
-    process.env.ADMIN_INITIAL_PASSWORD || 'RMA@Legal2026!'
-  );
+  const initialPassword = process.env.FIRESTORE_EMULATOR_HOST ? process.env.ADMIN_INITIAL_PASSWORD?.trim() : undefined;
+  if (!initialPassword || initialPassword.length < 16) return [];
+  const defaultPasswordHash = hashPassword(initialPassword);
   return [
     {
       uid: 'admin-rma-01',

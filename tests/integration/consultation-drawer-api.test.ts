@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import { PATCH as handlePatchConsultation } from '@/app/api/admin/consultations/[id]/route';
-import { getConsultationById, saveConsultation } from '@/server/db/dal';
+import { getConsultationById, saveAdmin, saveConsultation } from '@/server/db/dal';
 import { seedFirestore } from '@/server/db/seed';
 import { clearRuntimeCaches } from '@/server/security/runtime-cache';
 import { encodeSessionPayload, SESSION_COOKIE_NAME } from '@/server/auth/session';
@@ -13,6 +13,13 @@ describe('Consultation Drawer Scoped Save API Integration', () => {
   beforeEach(async () => {
     clearRuntimeCaches();
     await seedFirestore();
+    for (const role of ['admin', 'editor'] as const) {
+      await saveAdmin({
+        uid: `staff-${role}-01`, email: `${role}@rma-law.sa`, role,
+        displayName: 'Isolated drawer QA', isActive: true, mfaEnrolled: false,
+        createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+      });
+    }
     const db = getDb();
     const snap = await db.collection(COLLECTIONS.consultations).get();
     if (!snap.empty) {

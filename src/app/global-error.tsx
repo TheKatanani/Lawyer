@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect } from 'react';
+import Link from 'next/link';
 import '@/app/globals.css';
 
 export default function GlobalError({
@@ -42,19 +43,19 @@ export default function GlobalError({
             >
               إعادة المحاولة / Try Again
             </button>
-            <a
+            <Link
               href="/ar"
               className="w-full sm:w-auto px-6 py-2.5 bg-canvas border border-border text-ink rounded-sm text-xs font-semibold hover:bg-canvas/80 transition-colors"
             >
               الرئيسية (عربي) / Home (AR)
-            </a>
-            <a
+            </Link>
+            <Link
               href="/en"
               className="w-full sm:w-auto px-6 py-2.5 bg-canvas border border-border text-ink rounded-sm text-xs font-semibold hover:bg-canvas/80 transition-colors"
               dir="ltr"
             >
               English Home
-            </a>
+            </Link>
           </div>
         </div>
       </body>
