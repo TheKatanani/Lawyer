@@ -41,7 +41,7 @@ export function Hero({ locale, messages }: HeroProps) {
             </div>
 
             {/* Master Headline with Noto Naskh Arabic / Manrope EN */}
-            <h1 className="font-heading-ar font-bold text-ink text-3xl sm:text-5xl lg:text-[3.25rem] leading-[1.2] lg:leading-[1.25] tracking-tight">
+            <h1 className={`font-heading-ar font-bold text-ink leading-[1.2] lg:leading-[1.25] tracking-tight ${isAr ? 'text-4xl sm:text-[3.25rem] lg:text-[3.5rem]' : 'text-3xl sm:text-5xl lg:text-[3.25rem]'}`}>
               {messages.heading}
             </h1>
 
