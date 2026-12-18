@@ -109,6 +109,7 @@ export default async function HomePage(
           name: (isAr ? review.nameAr : review.nameEn)?.trim() || undefined,
           role: (isAr ? review.roleAr : review.roleEn)?.trim() || undefined,
           rating: typeof review.rating === 'number' ? review.rating : undefined,
+          isExample: review.isExample === true,
         }];
       })
     : [];

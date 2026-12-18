@@ -1314,6 +1314,11 @@ function ClientReviewFields({ reviews, onChange }: {
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={Boolean(review.isExample)}
+                onChange={(e) => update(index, { isExample: e.target.checked })} />
+              نموذج توضيحي (Example only) — يظهر شارة أن النص مثال وليس رأياً موثقاً
+            </label>
+            <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={review.approved}
                 disabled={!review.quoteAr.trim() || !review.quoteEn.trim()}
                 onChange={(e) => update(index, { approved: e.target.checked })} />

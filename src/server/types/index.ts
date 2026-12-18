@@ -471,6 +471,8 @@ export interface SiteSettings {
     roleEn?: string;
     rating?: number;
     approved: boolean;
+    /** Marked as an illustrative example, never a documented client statement. */
+    isExample?: boolean;
   }>;
   homeCtaHeadingAr?: string;
   homeCtaHeadingEn?: string;

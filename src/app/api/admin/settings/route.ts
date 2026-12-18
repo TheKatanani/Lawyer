@@ -222,6 +222,7 @@ const UpdateSiteSettingsSchema = z
       roleEn: z.string().trim().max(120).optional(),
       rating: z.number().int().min(1).max(5).optional(),
       approved: z.boolean(),
+      isExample: z.boolean().optional(),
     }).strict().refine((review) => !review.approved || Boolean(review.quoteAr && review.quoteEn), {
       message: 'Approved reviews require both Arabic and English text.',
     })).max(3).optional(),

@@ -43,8 +43,28 @@ describe('ClientReviews section', () => {
     const html = renderToStaticMarkup(
       <ClientReviews locale="ar" heading="آراء العملاء" reviews={reviews} />
     );
-    expect(html).toContain('start-0');
-    expect(html).not.toContain('left-0');
+    expect(html).toContain('end-5');
+    expect(html).not.toContain('right-5');
+  });
+
+  it('labels a card as an example only when the entry carries the explicit flag', () => {
+    const flagged = renderToStaticMarkup(
+      <ClientReviews
+        locale="en"
+        heading="Client reviews"
+        reviews={[{ quote: 'Example text.', isExample: true }]}
+      />
+    );
+    expect(flagged).toContain('Example only');
+
+    const unsignedReal = renderToStaticMarkup(
+      <ClientReviews
+        locale="en"
+        heading="Client reviews"
+        reviews={[{ quote: 'A documented review with no name and no rating.' }]}
+      />
+    );
+    expect(unsignedReal).not.toContain('Example only');
   });
 
   it('labels the rating in the active language', () => {
@@ -60,6 +80,6 @@ describe('ClientReviews section', () => {
       <ClientReviews locale="en" heading="Client reviews" reviews={[{ quote: 'Only a quote.' }]} />
     );
     expect(html).toContain('Only a quote.');
-    expect(html).not.toContain('rounded-full bg-gold/10');
+    expect(html).not.toContain('rounded-full border border-gold/35');
   });
 });
