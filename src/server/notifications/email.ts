@@ -42,7 +42,10 @@ export function getNotificationRecipient(): string {
 
 function siteOrigin(): string {
   const configured = (process.env.NEXT_PUBLIC_SITE_URL || '').trim();
-  if (configured) return configured.replace(/\/+$/, '');
+  // A localhost value belongs to local development; never put it in an email.
+  if (configured && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(configured)) {
+    return configured.replace(/\/+$/, '');
+  }
   const vercel = (process.env.VERCEL_PROJECT_PRODUCTION_URL || '').trim();
   if (vercel) return `https://${vercel}`;
   return 'https://lawyer-eight-pi.vercel.app';

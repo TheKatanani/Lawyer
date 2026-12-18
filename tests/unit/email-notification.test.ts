@@ -144,6 +144,13 @@ describe('submission email content', () => {
     expect(content.text).toContain('https://www.riyadhalzahrani.com/admin/inquiries');
   });
 
+  it('ignores a localhost site URL so the dashboard link is usable', () => {
+    process.env.NEXT_PUBLIC_SITE_URL = 'http://localhost:3000';
+    const content = buildSubmissionEmail(baseInput);
+    expect(content.text).not.toContain('localhost');
+    expect(content.text).toContain('https://lawyer-eight-pi.vercel.app/admin/inquiries');
+  });
+
   it('truncates long messages so the email stays readable', () => {
     const content = buildSubmissionEmail({ ...baseInput, message: 'x'.repeat(900) });
     expect(content.text).toContain('...');
