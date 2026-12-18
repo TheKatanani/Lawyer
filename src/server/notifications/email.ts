@@ -29,6 +29,7 @@ export interface SubmissionEmailInput {
 export interface SubmissionEmailContent {
   subject: string;
   text: string;
+  html: string;
   replyTo?: string;
 }
 
@@ -80,8 +81,121 @@ export function buildSubmissionEmail(input: SubmissionEmailInput): SubmissionEma
   return {
     subject: `${label}: ${input.reference} - ${input.name}`,
     text: lines.join('\n'),
+    html: buildSubmissionEmailHtml(input),
     replyTo: input.email,
   };
+}
+
+
+const PALETTE = {
+  canvas: '#F6F2EA',
+  surface: '#FFFDFA',
+  ink: '#202522',
+  muted: '#555C56',
+  gold: '#A28248',
+  goldInk: '#725821',
+  border: '#DAD5CB',
+  signature: '#17241F',
+  onDark: '#FAF7F0',
+};
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function buildSubmissionEmailHtml(input: SubmissionEmailInput): string {
+  const isAr = input.locale === 'ar';
+  const isInquiry = input.kind === 'inquiry';
+  const adminPath = isInquiry ? '/admin/inquiries' : '/admin/consultations';
+  const heading = isAr ? 'طلب جديد من الموقع' : 'New website submission';
+  const kindLabel = isAr
+    ? (isInquiry ? 'طلب تواصل' : 'طلب استشارة')
+    : (isInquiry ? 'Contact inquiry' : 'Consultation request');
+  const openLabel = isAr ? 'فتح الطلب في لوحة التحكم' : 'Open in the dashboard';
+  const dir = isAr ? 'rtl' : 'ltr';
+  const align = isAr ? 'right' : 'left';
+  const adminUrl = `${siteOrigin()}${adminPath}`;
+
+  const rows: Array<[string, string]> = [
+    [isAr ? 'المرجع' : 'Reference', input.reference],
+    [isAr ? 'الاسم' : 'Name', input.name],
+    [isAr ? 'الجوال' : 'Phone', input.phone],
+  ];
+  if (input.email) rows.push([isAr ? 'البريد' : 'Email', input.email]);
+  if (input.service) rows.push([isAr ? 'الخدمة' : 'Service', input.service]);
+  rows.push([isAr ? 'اللغة' : 'Language', isAr ? 'العربية' : 'English']);
+  rows.push([
+    isAr ? 'وقت الاستلام' : 'Received',
+    new Date(input.receivedAt).toISOString().replace('T', ' ').slice(0, 16) + ' UTC',
+  ]);
+
+  const rowsHtml = rows
+    .map(
+      ([label, value], index) => `
+            <tr>
+              <td style="padding:10px 0;border-top:${index === 0 ? '0' : `1px solid ${PALETTE.border}`};width:38%;vertical-align:top;color:${PALETTE.muted};font-size:13px;text-align:${align};">${escapeHtml(label)}</td>
+              <td style="padding:10px 0;border-top:${index === 0 ? '0' : `1px solid ${PALETTE.border}`};vertical-align:top;color:${PALETTE.ink};font-size:14px;font-weight:600;text-align:${align};">${escapeHtml(value)}</td>
+            </tr>`
+    )
+    .join('');
+
+  const messageHtml = input.message
+    ? `
+        <tr>
+          <td style="padding:20px 28px 4px 28px;">
+            <div style="background:${PALETTE.canvas};border-${isAr ? 'right' : 'left'}:3px solid ${PALETTE.gold};padding:16px 18px;color:${PALETTE.ink};font-size:14px;line-height:1.8;text-align:${align};">
+              ${escapeHtml(input.message.length > 900 ? `${input.message.slice(0, 900)}…` : input.message).replace(/\n/g, '<br />')}
+            </div>
+          </td>
+        </tr>`
+    : '';
+
+  return `<!DOCTYPE html>
+<html dir="${dir}" lang="${isAr ? 'ar' : 'en'}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>${escapeHtml(heading)}</title>
+  </head>
+  <body style="margin:0;padding:24px 12px;background:${PALETTE.canvas};font-family:'Segoe UI',Tahoma,Arial,sans-serif;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:600px;margin:0 auto;background:${PALETTE.surface};border:1px solid ${PALETTE.border};">
+      <tr>
+        <td style="height:3px;background:${PALETTE.gold};font-size:0;line-height:0;">&nbsp;</td>
+      </tr>
+      <tr>
+        <td style="background:${PALETTE.signature};padding:22px 28px;text-align:${align};">
+          <div style="color:${PALETTE.gold};font-size:13px;letter-spacing:1px;">${isAr ? 'شركة رياض محمد الزهراني للمحاماة والاستشارات القانونية' : 'Riyadh Mohammed Alzahrani Law Firm &amp; Legal Consultations'}</div>
+          <div style="color:${PALETTE.onDark};font-size:20px;font-weight:700;margin-top:8px;">${escapeHtml(heading)}</div>
+          <div style="color:${PALETTE.gold};font-size:12px;margin-top:6px;">${escapeHtml(kindLabel)}</div>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:8px 28px 0 28px;">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">${rowsHtml}
+          </table>
+        </td>
+      </tr>
+      ${messageHtml}
+      <tr>
+        <td style="padding:22px 28px 8px 28px;text-align:${align};">
+          <a href="${escapeHtml(adminUrl)}" style="display:inline-block;background:${PALETTE.signature};color:${PALETTE.onDark};text-decoration:none;font-size:14px;font-weight:600;padding:12px 22px;border:1px solid ${PALETTE.gold};">${escapeHtml(openLabel)}</a>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:18px 28px 24px 28px;border-top:1px solid ${PALETTE.border};color:${PALETTE.muted};font-size:11px;line-height:1.7;text-align:${align};">
+          ${isAr ? 'أُرسلت هذه الرسالة تلقائياً من نموذج الموقع. لا ترد على هذا العنوان.' : 'Sent automatically by the website form. Do not reply to this address.'}
+          <br />
+          <span style="color:${PALETTE.goldInk};">${escapeHtml(adminUrl)}</span>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
 }
 
 export async function sendSubmissionEmail(input: SubmissionEmailInput): Promise<boolean> {
@@ -90,7 +204,7 @@ export async function sendSubmissionEmail(input: SubmissionEmailInput): Promise<
 
   const to = getNotificationRecipient();
   const from = (process.env.NOTIFY_EMAIL_FROM || DEFAULT_SENDER).trim();
-  const { subject, text, replyTo } = buildSubmissionEmail(input);
+  const { subject, text, html, replyTo } = buildSubmissionEmail(input);
 
   try {
     const response = await fetch(PROVIDER_ENDPOINT, {
@@ -104,6 +218,7 @@ export async function sendSubmissionEmail(input: SubmissionEmailInput): Promise<
         to: [to],
         subject,
         text,
+        html,
         ...(replyTo ? { reply_to: replyTo } : {}),
       }),
       cache: 'no-store',

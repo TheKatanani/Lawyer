@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   buildSubmissionEmail,
+  buildSubmissionEmailHtml,
   isEmailNotificationConfigured,
   getNotificationRecipient,
   sendSubmissionEmail,
@@ -54,6 +55,18 @@ describe('submission email notification', () => {
     expect(isEmailNotificationConfigured()).toBe(false);
     await expect(sendSubmissionEmail(baseInput)).resolves.toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('includes an html body alongside the plain text one', async () => {
+    process.env.RESEND_API_KEY = 'test-key';
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await sendSubmissionEmail(baseInput);
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.text).toContain('RMA-2026-12345');
+    expect(body.html).toContain('<!DOCTYPE html>');
+    expect(body.html).toContain('/admin/inquiries');
   });
 
   it('sends one message to the default recipient when a key is present', async () => {
@@ -155,5 +168,44 @@ describe('submission email content', () => {
     const content = buildSubmissionEmail({ ...baseInput, message: 'x'.repeat(900) });
     expect(content.text).toContain('...');
     expect(content.text.length).toBeLessThan(900);
+  });
+});
+
+describe('submission email html template', () => {
+  it('renders right to left for Arabic and left to right for English', () => {
+    const ar = buildSubmissionEmailHtml(baseInput);
+    const en = buildSubmissionEmailHtml({ ...baseInput, locale: 'en', name: 'Sara', message: 'Hello' });
+    expect(ar).toContain('dir="rtl"');
+    expect(ar).toContain('طلب جديد من الموقع');
+    expect(en).toContain('dir="ltr"');
+    expect(en).toContain('New website submission');
+  });
+
+  it('shows the firm identity, the fields and the dashboard button', () => {
+    const html = buildSubmissionEmailHtml(baseInput);
+    expect(html).toContain('#17241F');
+    expect(html).toContain('#A28248');
+    expect(html).toContain('RMA-2026-12345');
+    expect(html).toContain('+966501234567');
+    expect(html).toContain('فتح الطلب في لوحة التحكم');
+    expect(html).toContain('https://lawyer-eight-pi.vercel.app/admin/inquiries');
+  });
+
+  it('escapes visitor content so it cannot inject markup into the email', () => {
+    const html = buildSubmissionEmailHtml({
+      ...baseInput,
+      name: '<script>alert(1)</script>',
+      message: 'a & b <img src=x onerror=alert(1)>',
+    });
+    expect(html).not.toContain('<script>alert(1)</script>');
+    expect(html).toContain('&lt;script&gt;');
+    expect(html).toContain('&amp;');
+    expect(html).not.toContain('<img src=x');
+  });
+
+  it('omits the message card when there is no message', () => {
+    const html = buildSubmissionEmailHtml({ ...baseInput, message: undefined });
+    expect(html).not.toContain('border-left:3px solid');
+    expect(html).not.toContain('border-right:3px solid');
   });
 });
