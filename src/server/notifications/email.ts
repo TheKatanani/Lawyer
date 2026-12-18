@@ -121,25 +121,28 @@ export function buildSubmissionEmailHtml(input: SubmissionEmailInput): string {
   const align = isAr ? 'right' : 'left';
   const adminUrl = `${siteOrigin()}${adminPath}`;
 
-  const rows: Array<[string, string]> = [
-    [isAr ? 'المرجع' : 'Reference', input.reference],
-    [isAr ? 'الاسم' : 'Name', input.name],
-    [isAr ? 'الجوال' : 'Phone', input.phone],
+  // Values that must keep their own left-to-right order inside an Arabic email
+  // (phone numbers, references, times) are isolated so bidi cannot reorder them.
+  const rows: Array<{ label: string; value: string; ltr?: boolean }> = [
+    { label: isAr ? 'المرجع' : 'Reference', value: input.reference, ltr: true },
+    { label: isAr ? 'الاسم' : 'Name', value: input.name },
+    { label: isAr ? 'الجوال' : 'Phone', value: input.phone, ltr: true },
   ];
-  if (input.email) rows.push([isAr ? 'البريد' : 'Email', input.email]);
-  if (input.service) rows.push([isAr ? 'الخدمة' : 'Service', input.service]);
-  rows.push([isAr ? 'اللغة' : 'Language', isAr ? 'العربية' : 'English']);
-  rows.push([
-    isAr ? 'وقت الاستلام' : 'Received',
-    new Date(input.receivedAt).toISOString().replace('T', ' ').slice(0, 16) + ' UTC',
-  ]);
+  if (input.email) rows.push({ label: isAr ? 'البريد' : 'Email', value: input.email, ltr: true });
+  if (input.service) rows.push({ label: isAr ? 'الخدمة' : 'Service', value: input.service });
+  rows.push({ label: isAr ? 'اللغة' : 'Language', value: isAr ? 'العربية' : 'English' });
+  rows.push({
+    label: isAr ? 'وقت الاستلام' : 'Received',
+    value: new Date(input.receivedAt).toISOString().replace('T', ' ').slice(0, 16) + ' UTC',
+    ltr: true,
+  });
 
   const rowsHtml = rows
     .map(
-      ([label, value], index) => `
+      ({ label, value, ltr }, index) => `
             <tr>
               <td style="padding:10px 0;border-top:${index === 0 ? '0' : `1px solid ${PALETTE.border}`};width:38%;vertical-align:top;color:${PALETTE.muted};font-size:13px;text-align:${align};">${escapeHtml(label)}</td>
-              <td style="padding:10px 0;border-top:${index === 0 ? '0' : `1px solid ${PALETTE.border}`};vertical-align:top;color:${PALETTE.ink};font-size:14px;font-weight:600;text-align:${align};">${escapeHtml(value)}</td>
+              <td style="padding:10px 0;border-top:${index === 0 ? '0' : `1px solid ${PALETTE.border}`};vertical-align:top;color:${PALETTE.ink};font-size:14px;font-weight:600;text-align:${align};">${ltr ? `<span dir="ltr" style="unicode-bidi:isolate;display:inline-block;">${escapeHtml(value)}</span>` : escapeHtml(value)}</td>
             </tr>`
     )
     .join('');
