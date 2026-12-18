@@ -68,6 +68,23 @@ export function ClientReviews({ locale, heading, reviews }: ClientReviewsProps) 
                   aria-hidden="true"
                 />
 
+                {review.isExample && (
+                  <span className="mb-3 inline-flex w-fit items-center gap-1.5 rounded-sm border border-gold/45 bg-gold/[0.07] px-2.5 py-1 text-[11px] font-medium text-gold-ink">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.7"
+                      className="h-3 w-3 opacity-80"
+                      aria-hidden="true"
+                    >
+                      <circle cx="12" cy="12" r="8.5" />
+                      <path d="M8.6 12.2l2.4 2.4 4.4-4.6" />
+                    </svg>
+                    <span>{isAr ? 'نموذج توضيحي' : 'Example only'}</span>
+                  </span>
+                )}
+
                 <blockquote className="mt-3 grow whitespace-pre-line break-words pe-8 text-[15.5px] leading-[1.95] text-ink">
                   {review.quote}
                 </blockquote>
@@ -94,21 +111,6 @@ export function ClientReviews({ locale, heading, reviews }: ClientReviewsProps) 
                             {review.role}
                           </span>
                         )}
-                      </span>
-                    ) : review.isExample ? (
-                      <span className="inline-flex items-center gap-1.5 rounded-sm border border-gold/45 bg-gold/[0.07] px-2.5 py-1 text-[11px] font-medium text-gold-ink">
-                        <svg
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.7"
-                          className="h-3 w-3 opacity-80"
-                          aria-hidden="true"
-                        >
-                          <circle cx="12" cy="12" r="8.5" />
-                          <path d="M8.6 12.2l2.4 2.4 4.4-4.6" />
-                        </svg>
-                        <span>{isAr ? 'نموذج توضيحي' : 'Example only'}</span>
                       </span>
                     ) : null}
                   </span>
