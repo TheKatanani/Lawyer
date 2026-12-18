@@ -10,6 +10,7 @@ import { runtimeIdempotencyKeys, runtimeRateLimits } from '../security/runtime-c
 import { ContactRequest, InquiryStatus, AudienceTag, SupportedLocale, Role } from '../types';
 import { assertCapability } from '../permissions/rbac';
 import { enqueueOutboxJob } from '../jobs/outbox';
+import { sendSubmissionEmail } from '../notifications/email';
 
 export interface CreateInquiryInput {
   audience: AudienceTag;
@@ -97,6 +98,19 @@ export async function createInquiry(input: CreateInquiryInput) {
     audience: inquiry.audience,
     locale: inquiry.locale,
     serviceId: inquiry.serviceId,
+  });
+
+  // 7. Operational email notification (no-op when no provider key is configured)
+  await sendSubmissionEmail({
+    kind: 'inquiry',
+    reference: inquiry.id,
+    name: inquiry.name,
+    phone: inquiry.phoneE164,
+    email: inquiry.email,
+    service: inquiry.serviceId,
+    locale: inquiry.locale,
+    message: inquiry.message,
+    receivedAt: inquiry.createdAt,
   });
 
   const response = {

@@ -1,0 +1,152 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import {
+  buildSubmissionEmail,
+  isEmailNotificationConfigured,
+  getNotificationRecipient,
+  sendSubmissionEmail,
+  type SubmissionEmailInput,
+} from '@/server/notifications/email';
+
+const ENV_KEYS = [
+  'RESEND_API_KEY',
+  'NOTIFY_EMAIL_TO',
+  'NOTIFY_EMAIL_FROM',
+  'NEXT_PUBLIC_SITE_URL',
+  'VERCEL_PROJECT_PRODUCTION_URL',
+] as const;
+
+const baseInput: SubmissionEmailInput = {
+  kind: 'inquiry',
+  reference: 'RMA-2026-12345',
+  name: 'سارة العتيبي',
+  phone: '+966501234567',
+  email: 'sara@example.com',
+  service: 'family-law',
+  locale: 'ar',
+  message: 'أحتاج استشارة بخصوص قضية أسرية عاجلة.',
+  receivedAt: '2026-12-18T16:20:00.000Z',
+};
+
+let savedEnv: Record<string, string | undefined>;
+
+beforeEach(() => {
+  savedEnv = {};
+  for (const key of ENV_KEYS) {
+    savedEnv[key] = process.env[key];
+    delete process.env[key];
+  }
+});
+
+afterEach(() => {
+  for (const key of ENV_KEYS) {
+    if (savedEnv[key] === undefined) delete process.env[key];
+    else process.env[key] = savedEnv[key];
+  }
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('submission email notification', () => {
+  it('stays disabled when no provider key is configured', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(isEmailNotificationConfigured()).toBe(false);
+    await expect(sendSubmissionEmail(baseInput)).resolves.toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('sends one message to the default recipient when a key is present', async () => {
+    process.env.RESEND_API_KEY = 'test-key';
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(isEmailNotificationConfigured()).toBe(true);
+    await expect(sendSubmissionEmail(baseInput)).resolves.toBe(true);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://api.resend.com/emails');
+    expect(init.method).toBe('POST');
+    expect(init.headers.Authorization).toBe('Bearer test-key');
+    const body = JSON.parse(init.body);
+    expect(body.to).toEqual(['thekatanani@gmail.com']);
+    expect(body.from).toContain('onboarding@resend.dev');
+    expect(body.subject).toContain('RMA-2026-12345');
+    expect(body.text).toContain('+966501234567');
+    expect(body.text).toContain('/admin/inquiries');
+    expect(body.reply_to).toBe('sara@example.com');
+  });
+
+  it('honours the recipient and sender overrides', async () => {
+    process.env.RESEND_API_KEY = 'test-key';
+    process.env.NOTIFY_EMAIL_TO = 'office@riyadhalzahrani.com';
+    process.env.NOTIFY_EMAIL_FROM = 'Notifications <notifications@riyadhalzahrani.com>';
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(getNotificationRecipient()).toBe('office@riyadhalzahrani.com');
+    await sendSubmissionEmail(baseInput);
+
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.to).toEqual(['office@riyadhalzahrani.com']);
+    expect(body.from).toBe('Notifications <notifications@riyadhalzahrani.com>');
+  });
+
+  it('never throws when the provider rejects the message', async () => {
+    process.env.RESEND_API_KEY = 'test-key';
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 422 }));
+
+    await expect(sendSubmissionEmail(baseInput)).resolves.toBe(false);
+    expect(errorSpy).toHaveBeenCalledWith('[EMAIL_NOTIFICATION_REJECTED]', {
+      status: 422,
+      reference: baseInput.reference,
+    });
+  });
+
+  it('never throws when the network fails', async () => {
+    process.env.RESEND_API_KEY = 'test-key';
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('socket hang up')));
+
+    await expect(sendSubmissionEmail(baseInput)).resolves.toBe(false);
+    expect(errorSpy).toHaveBeenCalledWith('[EMAIL_NOTIFICATION_ERROR]', {
+      reference: baseInput.reference,
+      reason: 'Error',
+    });
+  });
+});
+
+describe('submission email content', () => {
+  it('points consultation notifications at the consultations dashboard', () => {
+    const content = buildSubmissionEmail({
+      ...baseInput,
+      kind: 'consultation',
+      reference: 'CR-2026-00042',
+      email: undefined,
+      message: undefined,
+    });
+
+    expect(content.subject).toBe('New consultation request: CR-2026-00042 - سارة العتيبي');
+    expect(content.text).toContain('/admin/consultations');
+    expect(content.replyTo).toBeUndefined();
+  });
+
+  it('falls back to the production alias for the dashboard link', () => {
+    const content = buildSubmissionEmail(baseInput);
+    expect(content.text).toContain('https://lawyer-eight-pi.vercel.app/admin/inquiries');
+  });
+
+  it('prefers the configured public site URL', () => {
+    process.env.NEXT_PUBLIC_SITE_URL = 'https://www.riyadhalzahrani.com/';
+    const content = buildSubmissionEmail(baseInput);
+    expect(content.text).toContain('https://www.riyadhalzahrani.com/admin/inquiries');
+  });
+
+  it('truncates long messages so the email stays readable', () => {
+    const content = buildSubmissionEmail({ ...baseInput, message: 'x'.repeat(900) });
+    expect(content.text).toContain('...');
+    expect(content.text.length).toBeLessThan(900);
+  });
+});

@@ -12,6 +12,7 @@ import { runtimeIdempotencyKeys, runtimeRateLimits } from '@/server/security/run
 import { ConsultationRequest } from '@/server/types';
 import { normalizePhoneE164, buildWhatsAppMessage } from '@/server/utils/consultation';
 import { getMoyasarPublishableKey, isPaymentsEnabled } from '@/server/payments/moyasar';
+import { sendSubmissionEmail } from '@/server/notifications/email';
 import { createConsultationRecoveryToken } from '@/server/payments/recovery';
 
 export const dynamic = 'force-dynamic';
@@ -247,6 +248,17 @@ export async function POST(req: NextRequest) {
         paymentStatus: consultation.paymentStatus,
       },
       createdAt: nowIso,
+    });
+
+    // Operational email notification (no-op when no provider key is configured)
+    await sendSubmissionEmail({
+      kind: 'consultation',
+      reference: refNum,
+      name: cleanName,
+      phone: cleanPhone,
+      service: locale === 'en' ? serviceLabelEn : serviceLabelAr,
+      locale: locale === 'en' ? 'en' : 'ar',
+      receivedAt: nowIso,
     });
 
     // 6. Construct Encoded WhatsApp URL
