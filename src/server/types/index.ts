@@ -462,7 +462,16 @@ export interface SiteSettings {
   closingWordAuthorEn?: string;
   closingWordRoleAr?: string;
   closingWordRoleEn?: string;
-  homeClientReviews?: Array<{ quoteAr: string; quoteEn: string; approved: boolean }>;
+  homeClientReviews?: Array<{
+    quoteAr: string;
+    quoteEn: string;
+    nameAr?: string;
+    nameEn?: string;
+    roleAr?: string;
+    roleEn?: string;
+    rating?: number;
+    approved: boolean;
+  }>;
   homeCtaHeadingAr?: string;
   homeCtaHeadingEn?: string;
   homeCtaDescAr?: string;

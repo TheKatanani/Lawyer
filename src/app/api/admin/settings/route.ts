@@ -216,6 +216,11 @@ const UpdateSiteSettingsSchema = z
     homeClientReviews: z.array(z.object({
       quoteAr: z.string().trim().max(500),
       quoteEn: z.string().trim().max(500),
+      nameAr: z.string().trim().max(120).optional(),
+      nameEn: z.string().trim().max(120).optional(),
+      roleAr: z.string().trim().max(120).optional(),
+      roleEn: z.string().trim().max(120).optional(),
+      rating: z.number().int().min(1).max(5).optional(),
       approved: z.boolean(),
     }).strict().refine((review) => !review.approved || Boolean(review.quoteAr && review.quoteEn), {
       message: 'Approved reviews require both Arabic and English text.',

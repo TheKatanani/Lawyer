@@ -1276,6 +1276,42 @@ function ClientReviewFields({ reviews, onChange }: {
                 className="block w-full rounded border border-border bg-canvas p-2 text-ink" />
             </label>
           </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block space-y-1 text-sm">
+              <span>الاسم بالعربية (اختياري)</span>
+              <input type="text" maxLength={120} value={review.nameAr || ''}
+                onChange={(e) => update(index, { nameAr: e.target.value, approved: false })}
+                className="block w-full rounded border border-border bg-canvas p-2 text-ink" />
+            </label>
+            <label className="block space-y-1 text-sm">
+              <span>Name in English (optional)</span>
+              <input type="text" dir="ltr" maxLength={120} value={review.nameEn || ''}
+                onChange={(e) => update(index, { nameEn: e.target.value, approved: false })}
+                className="block w-full rounded border border-border bg-canvas p-2 text-ink" />
+            </label>
+            <label className="block space-y-1 text-sm">
+              <span>الصفة بالعربية (اختياري)</span>
+              <input type="text" maxLength={120} value={review.roleAr || ''}
+                onChange={(e) => update(index, { roleAr: e.target.value, approved: false })}
+                className="block w-full rounded border border-border bg-canvas p-2 text-ink" />
+            </label>
+            <label className="block space-y-1 text-sm">
+              <span>Role in English (optional)</span>
+              <input type="text" dir="ltr" maxLength={120} value={review.roleEn || ''}
+                onChange={(e) => update(index, { roleEn: e.target.value, approved: false })}
+                className="block w-full rounded border border-border bg-canvas p-2 text-ink" />
+            </label>
+            <label className="block space-y-1 text-sm">
+              <span>التقييم (نجوم)</span>
+              <select value={review.rating ?? 5}
+                onChange={(e) => update(index, { rating: Number(e.target.value), approved: false })}
+                className="block w-full rounded border border-border bg-canvas p-2 text-ink">
+                {[5, 4, 3, 2, 1].map((n) => (
+                  <option key={n} value={n}>{n} / 5</option>
+                ))}
+              </select>
+            </label>
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={review.approved}
