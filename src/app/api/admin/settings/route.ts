@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getSessionUser } from '@/server/auth/session';
-import { assertCapability } from '@/server/permissions/rbac';
+import { assertCapability, hasCapability } from '@/server/permissions/rbac';
 import { appendAuditLog, getSiteSettings, updateSiteSettings } from '@/server/db/dal';
 import { SiteSettings } from '@/server/types';
 import { revalidateSiteRoutes } from '@/server/utils/revalidate';
@@ -213,6 +213,13 @@ const UpdateSiteSettingsSchema = z
     closingWordAuthorEn: z.string().trim().max(200).optional(),
     closingWordRoleAr: z.string().trim().max(200).optional(),
     closingWordRoleEn: z.string().trim().max(200).optional(),
+    homeClientReviews: z.array(z.object({
+      quoteAr: z.string().trim().max(500),
+      quoteEn: z.string().trim().max(500),
+      approved: z.boolean(),
+    }).strict().refine((review) => !review.approved || Boolean(review.quoteAr && review.quoteEn), {
+      message: 'Approved reviews require both Arabic and English text.',
+    })).max(3).optional(),
     homeCtaHeadingAr: z.string().trim().max(300).optional(),
     homeCtaHeadingEn: z.string().trim().max(300).optional(),
     homeCtaDescAr: z.string().trim().max(600).optional(),
@@ -298,8 +305,9 @@ const UpdateSiteSettingsSchema = z
   })
   .strict();
 
-function redactSettingsForClient(settings: SiteSettings) {
+function redactSettingsForClient(settings: SiteSettings, canManageReviews: boolean) {
   const { moyasarSecretKey: _secret, ...rest } = settings;
+  if (!canManageReviews) delete rest.homeClientReviews;
   return {
     ...rest,
     moyasarSecretKey: '',
@@ -315,7 +323,7 @@ export async function GET(req: NextRequest) {
     assertCapability(user.role, 'content.edit');
 
     const settings = await getSiteSettings();
-    return NextResponse.json({ settings: redactSettingsForClient(settings) });
+    return NextResponse.json({ settings: redactSettingsForClient(settings, hasCapability(user.role, 'content.publish')) });
   } catch (err: any) {
     return NextResponse.json(
       { error: err.message },
@@ -342,6 +350,9 @@ export async function PUT(req: NextRequest) {
     }
 
     const payload = { ...parsed.data } as Partial<SiteSettings>;
+    if (payload.homeClientReviews !== undefined) {
+      assertCapability(user.role, 'content.publish');
+    }
     if (!payload.moyasarSecretKey) {
       delete payload.moyasarSecretKey;
     }
@@ -394,7 +405,7 @@ export async function PUT(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      settings: redactSettingsForClient(nextSettings),
+      settings: redactSettingsForClient(nextSettings, hasCapability(user.role, 'content.publish')),
     });
   } catch (err: any) {
     return NextResponse.json(

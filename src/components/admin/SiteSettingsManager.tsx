@@ -32,7 +32,9 @@ import {
 } from './SiteSettingsExtraTabs';
 import { SiteImagesFields } from './SiteImagesFields';
 
-export function SiteSettingsManager() {
+type HomeClientReview = NonNullable<SiteSettings['homeClientReviews']>[number];
+
+export function SiteSettingsManager({ canManageReviews = false }: { canManageReviews?: boolean }) {
   const [settings, setSettings] = useState<SiteSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -160,10 +162,15 @@ export function SiteSettingsManager() {
     setError(null);
     setSuccessMsg(null);
     try {
+      const payload = { ...settings };
+      if (!canManageReviews) delete payload.homeClientReviews;
+      if (payload.homeClientReviews?.some((r) => r.approved && (!r.quoteAr.trim() || !r.quoteEn.trim()))) {
+        throw new Error('يجب إدخال نص الرأي بالعربية والإنجليزية قبل اعتماده للنشر.');
+      }
       const res = await fetch('/api/admin/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(settings),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to update settings');
@@ -944,6 +951,12 @@ export function SiteSettingsManager() {
             </div>
 
             <HeroLeadershipExtrasFields settings={settings} setSettings={setSettings} />
+            {canManageReviews && (
+              <ClientReviewFields
+                reviews={Array.isArray(settings.homeClientReviews) ? settings.homeClientReviews : []}
+                onChange={(homeClientReviews) => setSettings({ ...settings, homeClientReviews })}
+              />
+            )}
           </div>
         )}
 
@@ -1229,5 +1242,59 @@ export function SiteSettingsManager() {
         </div>
       </form>
     </div>
+  );
+}
+
+
+function ClientReviewFields({ reviews, onChange }: {
+  reviews: HomeClientReview[];
+  onChange: (reviews: HomeClientReview[]) => void;
+}) {
+  const update = (index: number, patch: Partial<HomeClientReview>) => {
+    onChange(reviews.map((review, i) => i === index ? { ...review, ...patch } : review));
+  };
+  return (
+    <section aria-labelledby="review-settings-title" className="space-y-4 border-t border-border pt-6">
+      <h3 id="review-settings-title" className="text-lg font-bold text-ink">آراء العملاء</h3>
+      <p className="text-sm text-muted">
+        لا يظهر القسم إذا لم توجد آراء معتمدة. اقتصر على تجربة التواصل والخدمة، دون أسماء أو تفاصيل قضايا أو وعود بنتائج. لا تعتمد أي رأي قبل الحصول على موافقة صاحبه ومراجعة ضوابط الإعلان.
+      </p>
+      {reviews.map((review, index) => (
+        <fieldset key={index} className="space-y-3 border border-border p-4">
+          <legend className="px-2 text-sm font-bold">رأي {index + 1}</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block space-y-1 text-sm">
+              <span>النص بالعربية</span>
+              <textarea dir="rtl" rows={3} maxLength={500} value={review.quoteAr}
+                onChange={(e) => update(index, { quoteAr: e.target.value, approved: false })}
+                className="block w-full rounded border border-border bg-canvas p-2 text-ink" />
+            </label>
+            <label className="block space-y-1 text-sm">
+              <span>النص بالإنجليزية</span>
+              <textarea dir="ltr" rows={3} maxLength={500} value={review.quoteEn}
+                onChange={(e) => update(index, { quoteEn: e.target.value, approved: false })}
+                className="block w-full rounded border border-border bg-canvas p-2 text-ink" />
+            </label>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={review.approved}
+                disabled={!review.quoteAr.trim() || !review.quoteEn.trim()}
+                onChange={(e) => update(index, { approved: e.target.checked })} />
+              تمت مراجعة النص والموافقة على نشره
+            </label>
+            <button type="button" onClick={() => onChange(reviews.filter((_, i) => i !== index))}
+              className="rounded border border-border px-3 py-2 text-sm text-danger">
+              حذف رأي {index + 1}
+            </button>
+          </div>
+        </fieldset>
+      ))}
+      <button type="button" disabled={reviews.length >= 3}
+        onClick={() => onChange([...reviews, { quoteAr: '', quoteEn: '', approved: false }])}
+        className="rounded border border-border px-4 py-2 text-sm font-semibold text-ink disabled:opacity-50">
+        إضافة رأي
+      </button>
+    </section>
   );
 }

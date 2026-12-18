@@ -96,6 +96,15 @@ export default async function HomePage(
   };
 
   const journeyMessages = getJourneyMessages(settings, currentLocale);
+  const reviewQuotes = Array.isArray(settings.homeClientReviews)
+    ? settings.homeClientReviews.slice(0, 3).flatMap((review) => {
+        if (
+          review?.approved !== true || typeof review.quoteAr !== 'string' ||
+          typeof review.quoteEn !== 'string' || !review.quoteAr.trim() || !review.quoteEn.trim()
+        ) return [];
+        return [currentLocale === 'ar' ? review.quoteAr.trim() : review.quoteEn.trim()];
+      })
+    : [];
 
   return (
     <div className="flex flex-col">
@@ -135,6 +144,23 @@ export default async function HomePage(
         locale={locale}
         {...getClosingWordProps(settings, currentLocale)}
       />
+
+      {reviewQuotes.length > 0 && (
+        <section aria-labelledby="client-reviews-heading" className="bg-surface border-y border-border py-14 sm:py-20">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+            <h2 id="client-reviews-heading" className="font-heading-ar font-bold text-ink text-3xl sm:text-4xl">
+              {currentLocale === 'ar' ? 'آراء العملاء' : 'Client reviews'}
+            </h2>
+            <ul className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {reviewQuotes.map((quote, index) => (
+                <li key={`${index}-${quote}`} className="min-w-0 border border-border border-s-2 border-s-gold bg-canvas p-5 sm:p-6">
+                  <blockquote className="text-base leading-relaxed text-ink whitespace-pre-line break-words">{quote}</blockquote>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      )}
 
       {/* 9. Final Contact Call to Action Banner */}
       <section className="py-20 bg-canvas">

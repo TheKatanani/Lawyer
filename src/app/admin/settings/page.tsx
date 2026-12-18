@@ -19,5 +19,5 @@ export default async function AdminSettingsPage() {
     );
   }
 
-  return <SiteSettingsManager />;
+  return <SiteSettingsManager canManageReviews={hasCapability(user.role, 'content.publish')} />;
 }
