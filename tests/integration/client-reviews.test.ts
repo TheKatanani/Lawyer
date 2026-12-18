@@ -8,7 +8,7 @@ import { encodeSessionPayload, SESSION_COOKIE_NAME } from '@/server/auth/session
 const admin = ['reviews-admin', 'review-admin@example.test', 'admin'] as const;
 const editor = ['reviews-editor', 'review-editor@example.test', 'editor'] as const;
 const example = { quoteAr: 'نص اختبار محلي', quoteEn: 'Local test text', approved: false };
-function req(method: 'GET' | 'PUT', account?: typeof admin | typeof editor, body?: object) {
+function req(method: 'GET' | 'PUT', account?: readonly [string, string, string], body?: object) {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (account) headers.Cookie = `${SESSION_COOKIE_NAME}=${encodeSessionPayload(...account)}`;
   return new NextRequest('http://localhost/api/admin/settings', {

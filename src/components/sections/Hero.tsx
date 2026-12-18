@@ -33,12 +33,14 @@ export function Hero({ locale, messages }: HeroProps) {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center lg:min-h-[500px]">
           {/* Text Content: 55% (~7 columns on desktop) */}
           <div className="lg:col-span-7 flex flex-col justify-center space-y-6">
-            {/* Eyebrow badge */}
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-surface border border-gold/40 text-gold-ink text-xs font-semibold w-fit shadow-xs hover:border-gold transition-colors duration-300">
-              <Scale className="w-3.5 h-3.5 text-gold" />
-              <span>{messages.eyebrow}</span>
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
-            </div>
+            {/* Eyebrow badge — hidden when the dashboard field is empty */}
+            {messages.eyebrow?.trim() ? (
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-surface border border-gold/40 text-gold-ink text-xs font-semibold w-fit shadow-xs hover:border-gold transition-colors duration-300">
+                <Scale className="w-3.5 h-3.5 text-gold" />
+                <span>{messages.eyebrow}</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
+              </div>
+            ) : null}
 
             {/* Master Headline with Noto Naskh Arabic / Manrope EN */}
             <h1 className={`font-heading-ar font-bold text-ink leading-[1.2] lg:leading-[1.25] tracking-tight ${isAr ? 'text-4xl sm:text-[3.25rem] lg:text-[3.5rem]' : 'text-3xl sm:text-5xl lg:text-[3.25rem]'}`}>
